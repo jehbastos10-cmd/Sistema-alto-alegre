@@ -20,6 +20,12 @@ router.post('/login', loginLimiter, async (req, res) => {
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ erro: 'Usuário ou senha inválidos.' });
     }
+    // Mantém o nome exibido alinhado com SEED_NOME (corrige registros criados antes dessa variável existir).
+    const nomeConfigurado = process.env.SEED_NOME?.trim();
+    if (nomeConfigurado && nomeConfigurado !== user.nome) {
+      await pool.query('UPDATE usuarios SET nome=$1 WHERE id=$2', [nomeConfigurado, user.id]);
+      user.nome = nomeConfigurado;
+    }
     const token = jwt.sign({ id: user.id, username: user.username, nome: user.nome }, JWT_SECRET, {
       jwtid: randomUUID(),
       expiresIn: process.env.JWT_EXPIRES || '12h'
