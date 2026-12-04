@@ -85,7 +85,7 @@
     <main class="principal">
       <header class="topo">
         <button id="btn-menu" class="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
-        <h2 id="titulo-pagina">Home</h2>
+        <h2 id="titulo-pagina" data-icone="🏡">Home</h2>
         <div class="filtros-periodo">
           <select id="filtro-mes" aria-label="Mês"></select>
           <select id="filtro-ano" aria-label="Ano"></select>
@@ -544,40 +544,17 @@
     </nav>
   </div>
 
-  <!-- Modal de transação -->
-  <dialog id="modal-trans">
-    <form id="form-trans" method="dialog">
-      <h3 id="modal-titulo">Nova transação</h3>
-      <input type="hidden" id="tr-contexto" value="">
-      <div class="campo-duplo">
-        <label>Tipo
-          <select id="tr-tipo"><option value="receita">Receita</option><option value="despesa">Despesa</option></select>
-        </label>
-        <label>Categoria
-          <select id="tr-cat"></select>
-        </label>
-      </div>
-      <label>Projeto relacionado (opcional)
-        <select id="tr-projeto"><option value="">Não vinculado a projeto</option></select>
-      </label>
-      <label>Descrição<input type="text" id="tr-desc" required maxlength="200"></label>
-      <div class="campo-duplo">
-        <label>Valor (R$)<input type="text" id="tr-valor" data-num-format="moeda" inputmode="decimal" required></label>
-        <label>Data<input type="date" id="tr-data" required></label>
-      </div>
-      <div class="campo-duplo">
-        <label>Vencimento<input type="date" id="tr-venc"></label>
-        <label>Status
-          <select id="tr-status"><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
-        </label>
-      </div>
-      <label>Forma de pagamento
-        <select id="tr-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option></select>
-      </label>
-      <label>Observações<textarea id="tr-obs" rows="2"></textarea></label>
-      <div class="modal-acoes">
-        <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
-        <button type="submit" class="btn btn-primario">Salvar</button>
+  <dialog id="modal-trans-wizard" class="modal-trans-wizard" aria-labelledby="trans-wizard-titulo">
+    <form id="form-trans-wizard">
+      <div class="trans-wizard-progresso" aria-hidden="true"><span id="trans-wizard-progresso"></span></div>
+      <span id="trans-wizard-selo" class="modal-selo"></span>
+      <h3 id="trans-wizard-titulo"></h3>
+      <p id="trans-wizard-descricao"></p>
+      <div id="trans-wizard-campo"></div>
+      <div class="modal-acoes trans-wizard-acoes">
+        <button type="button" class="btn" id="trans-wizard-voltar">Voltar</button>
+        <button type="button" class="btn" id="trans-wizard-cancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primario" id="trans-wizard-continuar">Continuar</button>
       </div>
     </form>
   </dialog>

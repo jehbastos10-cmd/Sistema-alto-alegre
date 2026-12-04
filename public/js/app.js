@@ -191,7 +191,7 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   document.body.dataset.pagina = pag;
   $('#pagina-' + pag).classList.add('ativo');
   $('#titulo-pagina').textContent = TITULOS[pag];
-  const icone = { dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
+  const icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
   $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
   definirMenuMobileAberto(false);
@@ -553,8 +553,140 @@ function grafSaldo(serie) {
 /* ===================== TRANSAÇÕES ===================== */
 $('#btn-nova-trans').addEventListener('click', () => abrirModal(null));
 $('#btn-dashboard-trans').addEventListener('click', () => abrirModal(null));
-$('#btn-cancelar').addEventListener('click', () => $('#modal-trans').close());
-$('#form-trans').addEventListener('submit', salvarTransacao);
+let transWizard = null;
+const dataHojeLocal = () => {
+  const hoje = new Date();
+  return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+};
+function iniciarWizardTransacao(valores = {}, tipoFixo = false) {
+  transWizard = {
+    tipo: valores.tipo || 'receita',
+    data: valores.data || dataHojeLocal(),
+    categoria_id: valores.categoria_id || '',
+    descricao: valores.descricao || '',
+    valor: valores.valor != null ? String(valores.valor).replace('.', ',') : '',
+    status: valores.status || 'pago',
+    vencimento: valores.vencimento || '',
+    forma_pagamento: valores.forma_pagamento || 'dinheiro',
+    projeto_id: valores.projeto_id || '',
+    observacoes: valores.observacoes || '',
+    tipoFixo,
+    passo: 0
+  };
+  renderizarPassoTransacao();
+  $('#modal-trans-wizard').showModal();
+}
+function passosTransacao() {
+  const passos = [];
+  if (!transWizard.tipoFixo) passos.push({
+    campo: 'tipo', titulo: 'Qual é o tipo de lançamento?', dica: 'Escolha se o dinheiro entra ou sai da fazenda.',
+    tipo: 'select', opcoes: [['receita', '📈 Receita / entrada'], ['despesa', '📉 Despesa / saída']]
+  });
+  passos.push(
+    { campo: 'data', titulo: 'Em que dia aconteceu?', dica: 'Escolha a data da movimentação.', tipo: 'date' },
+    { campo: 'descricao', titulo: 'O que aconteceu?', dica: 'Dê um nome curto para identificar este lançamento.', tipo: 'text', placeholder: 'Ex.: Venda de leite' },
+    { campo: 'categoria_id', titulo: 'Qual categoria combina?', dica: 'A categoria ajuda a organizar seus relatórios.', tipo: 'select', opcional: true, opcoes: [['', 'Sem categoria'], ...categorias.filter(c => c.tipo === transWizard.tipo).map(c => [String(c.id), c.nome])] },
+    { campo: 'valor', titulo: 'Qual foi o valor?', dica: 'Informe o valor em reais.', tipo: 'text', placeholder: 'Ex.: 1.250,00', formato: 'moeda' },
+    { campo: 'status', titulo: 'Como está esse lançamento?', dica: 'Você pode registrar algo que já foi pago ou ainda está pendente.', tipo: 'select', opcoes: [['pago', '✅ Pago'], ['pendente', '⏳ Pendente'], ['cancelado', '🚫 Cancelado']] }
+  );
+  if (transWizard.status === 'pendente') passos.push({
+    campo: 'vencimento', titulo: 'Quando vence?', dica: 'Se não houver vencimento, deixe esta data em branco.', tipo: 'date', opcional: true
+  });
+  passos.push({
+    campo: 'forma_pagamento', titulo: 'Como foi pago ou será pago?', dica: 'Escolha a forma de pagamento.', tipo: 'select',
+    opcoes: [['dinheiro', '💵 Dinheiro'], ['pix', '📲 PIX'], ['boleto', '🧾 Boleto'], ['cartão', '💳 Cartão'], ['transferência', '🏦 Transferência']]
+  });
+  if (transWizard.tipo === 'despesa') passos.push({
+    campo: 'projeto_id', titulo: 'Quer vincular a um projeto?', dica: 'Esta etapa é opcional.', tipo: 'select', opcional: true,
+    opcoes: [['', 'Sem projeto'], ...projetosDisponiveis.map(p => [String(p.id), p.titulo])]
+  });
+  passos.push({
+    campo: 'observacoes', titulo: 'Deseja adicionar uma observação?', dica: 'Opcional: inclua algum detalhe que queira guardar.', tipo: 'text', opcional: true, placeholder: 'Escreva uma observação'
+  });
+  return passos;
+}
+function renderizarPassoTransacao() {
+  const passos = passosTransacao();
+  const final = transWizard.passo >= passos.length;
+  const total = passos.length + 1;
+  const posicao = Math.min(transWizard.passo + 1, total);
+  const campo = $('#trans-wizard-campo');
+  $('#trans-wizard-selo').textContent = editandoId ? 'EDITAR LANÇAMENTO · PASSO A PASSO' : 'NOVO LANÇAMENTO · PASSO A PASSO';
+  $('#trans-wizard-progresso').style.width = `${posicao / total * 100}%`;
+  $('#trans-wizard-voltar').hidden = transWizard.passo === 0;
+  $('#trans-wizard-continuar').textContent = final ? 'Salvar lançamento' : 'Continuar';
+  if (final) {
+    const nomeCategoria = categorias.find(c => String(c.id) === String(transWizard.categoria_id))?.nome || 'Sem categoria';
+    const nomeProjeto = projetosDisponiveis.find(p => String(p.id) === String(transWizard.projeto_id))?.titulo;
+    $('#trans-wizard-titulo').textContent = 'Tudo certo para salvar?';
+    $('#trans-wizard-descricao').textContent = 'Confira o resumo do lançamento antes de confirmar.';
+    campo.innerHTML = `<div class="trans-wizard-resumo">
+      <span>${transWizard.tipo === 'receita' ? '📈 Entrada' : '📉 Saída'} · ${esc(fmtData(transWizard.data))}</span>
+      <strong>${esc(transWizard.descricao)}</strong>
+      <b>${esc(BRL(valorBR(transWizard.valor)))}</b>
+      <small>${esc(nomeCategoria)} · ${transWizard.status === 'pago' ? 'Pago' : transWizard.status === 'pendente' ? 'Pendente' : 'Cancelado'}</small>
+      ${transWizard.vencimento ? `<small>Vencimento: ${esc(fmtData(transWizard.vencimento))}</small>` : ''}
+      ${nomeProjeto ? `<small>Projeto: ${esc(nomeProjeto)}</small>` : ''}
+      ${transWizard.observacoes ? `<small>${esc(transWizard.observacoes)}</small>` : ''}
+    </div>`;
+    return;
+  }
+  const passo = passos[transWizard.passo];
+  $('#trans-wizard-titulo').textContent = passo.titulo;
+  $('#trans-wizard-descricao').textContent = passo.dica;
+  const atual = transWizard[passo.campo] ?? '';
+  let controle;
+  if (passo.tipo === 'select') {
+    controle = `<select id="trans-wizard-resposta" aria-label="${esc(passo.titulo)}" ${passo.opcional ? '' : 'required'}>
+      ${passo.opcoes.map(([valor, texto]) => `<option value="${esc(valor)}" ${String(valor) === String(atual) ? 'selected' : ''}>${esc(texto)}</option>`).join('')}
+    </select>`;
+  } else {
+    controle = `<input id="trans-wizard-resposta" type="${passo.tipo}" aria-label="${esc(passo.titulo)}"
+      ${passo.formato ? `data-num-format="${passo.formato}" inputmode="decimal"` : ''}
+      ${passo.opcional ? '' : 'required'} placeholder="${esc(passo.placeholder || '')}" value="${esc(atual)}">`;
+  }
+  campo.innerHTML = `<label class="trans-wizard-label" for="trans-wizard-resposta">${esc(passo.campo === 'data' ? 'Data' : passo.campo === 'valor' ? 'Valor (R$)' : passo.campo === 'descricao' ? 'Descrição' : passo.campo === 'vencimento' ? 'Data de vencimento' : passo.campo === 'observacoes' ? 'Observação' : 'Selecione uma opção')}${controle}</label>`;
+  const resposta = $('#trans-wizard-resposta');
+  resposta.focus();
+  if (passo.formato) aplicarMascaraNumerica(resposta);
+}
+$('#form-trans-wizard').addEventListener('submit', async event => {
+  event.preventDefault();
+  const passos = passosTransacao();
+  if (transWizard.passo < passos.length) {
+    const passo = passos[transWizard.passo];
+    const resposta = $('#trans-wizard-resposta');
+    const valor = resposta.value.trim();
+    if (!passo.opcional && !valor) return toast('Preencha esta informação para continuar.', true);
+    if (passo.campo === 'descricao' && !valor) return toast('Informe uma descrição para o lançamento.', true);
+    if (passo.campo === 'valor' && valorBR(valor) <= 0) return toast('Informe um valor maior que zero.', true);
+    transWizard[passo.campo] = valor;
+    transWizard.passo++;
+    renderizarPassoTransacao();
+    return;
+  }
+  const corpo = {
+    tipo: transWizard.tipo, categoria_id: transWizard.categoria_id || null,
+    projeto_id: transWizard.tipo === 'despesa' ? transWizard.projeto_id || null : null,
+    descricao: transWizard.descricao.trim(), valor: valorBR(transWizard.valor),
+    data: transWizard.data, vencimento: transWizard.vencimento || null,
+    status: transWizard.status, forma_pagamento: transWizard.forma_pagamento,
+    observacoes: transWizard.observacoes.trim() || null
+  };
+  try {
+    await api(editandoId ? '/transacoes/' + editandoId : '/transacoes', { method: editandoId ? 'PUT' : 'POST', body: corpo });
+    $('#modal-trans-wizard').close();
+    toast(editandoId ? 'Transação atualizada! ✨' : 'Transação registrada! 🎉');
+    carregarPagina(paginaAtiva());
+  } catch (err) { toast(err.message, true); }
+});
+$('#trans-wizard-voltar').addEventListener('click', () => {
+  if (transWizard?.passo > 0) {
+    transWizard.passo--;
+    renderizarPassoTransacao();
+  }
+});
+$('#trans-wizard-cancelar').addEventListener('click', () => $('#modal-trans-wizard').close());
 ['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans'].forEach(id =>
   $('#' + id).addEventListener('input', () => {
     paginaTrans = 1;
@@ -572,7 +704,6 @@ async function preencherCategorias() {
   categorias = listaCategorias;
   preencherSelectProjetos(projetos);
   const porTipo = t => categorias.filter(c => c.tipo === t);
-  $('#tr-cat').innerHTML = '<option value="" data-tipo="">Sem categoria</option>' + porTipo('receita').concat(porTipo('despesa')).map(c => `<option value="${c.id}" data-tipo="${c.tipo}">${esc(c.nome)}</option>`).join('');
   $('#filtro-cat-trans').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#rel-cat').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
@@ -587,11 +718,8 @@ async function preencherCategorias() {
   </div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
 }
 
-function preencherSelectProjetos(projetos, selecionado = $('#tr-projeto').value) {
+function preencherSelectProjetos(projetos) {
   projetosDisponiveis = projetos;
-  $('#tr-projeto').innerHTML = '<option value="">Não vinculado a projeto</option>' +
-    projetos.map(p => `<option value="${p.id}">${esc(p.titulo)}</option>`).join('');
-  if (projetos.some(p => String(p.id) === String(selecionado))) $('#tr-projeto').value = String(selecionado);
 }
 
 function cancelarEdicaoCategoria() {
@@ -718,73 +846,27 @@ function renderPaginacao(total, pag, por) {
 }
 window.irPagina = p => { paginaTrans = p; carregarTransacoes(); };
 
-function abrirModal(id) {
+function abrirModal(id, opcoes = {}) {
   editandoId = id || null;
-  $('#modal-titulo').textContent = id ? 'Editar transação' : 'Nova transação';
-  if (id) {
-    const t = window._transCache?.[id];
-    if (!t) return;
-    $('#tr-tipo').value = t.tipo; sincronizarCategorias();
-    $('#tr-cat').value = t.categoria_id || '';
-    $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor; aplicarMascaraNumerica($('#tr-valor'));
-    $('#tr-data').value = t.data.slice(0, 10); $('#tr-venc').value = t.vencimento ? t.vencimento.slice(0, 10) : '';
-    $('#tr-status').value = t.status; $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
-    $('#tr-projeto').value = t.projeto_id || '';
-  } else {
-    $('#form-trans').reset();
-    $('#tr-data').value = new Date().toISOString().slice(0, 10);
-    $('#tr-projeto').value = '';
-    sincronizarCategorias();
+  if (!id) {
+    iniciarWizardTransacao(opcoes.valores || opcoes, Boolean(opcoes.tipoFixo));
+    return;
   }
-  $('#modal-trans').showModal();
+  const t = window._transCache?.[id];
+  if (!t) return;
+  iniciarWizardTransacao({
+    tipo: t.tipo, categoria_id: t.categoria_id || '', descricao: t.descricao,
+    valor: t.valor, data: String(t.data).slice(0, 10),
+    vencimento: t.vencimento ? String(t.vencimento).slice(0, 10) : '',
+    status: t.status, forma_pagamento: t.forma_pagamento,
+    projeto_id: t.projeto_id || '', observacoes: t.observacoes || ''
+  });
 }
 window.abrirModal = abrirModal;
 window.registrarCustoProjeto = id => {
   if (!projetosDisponiveis.some(projeto => String(projeto.id) === String(id))) return toast('Projeto não encontrado.', true);
-  abrirModal(null);
-  $('#tr-tipo').value = 'despesa';
-  sincronizarCategorias();
-  $('#tr-projeto').value = String(id);
-  $('#modal-titulo').textContent = 'Registrar despesa do projeto';
+  abrirModal(null, { tipo: 'despesa', projeto_id: String(id), tipoFixo: true });
 };
-
-function sincronizarCategorias() {
-  const tipo = $('#tr-tipo').value;
-  $$('#tr-cat option').forEach(o => o.hidden = !!o.dataset.tipo && o.dataset.tipo !== tipo);
-  const visivel = [...$('#tr-cat').options].find(o => o.dataset.tipo === tipo && !o.hidden);
-  if (visivel) $('#tr-cat').value = visivel.value;
-  $('#tr-projeto').disabled = tipo !== 'despesa';
-}
-// Confirma que a categoria escolhida existe, é visível e combina com o tipo.
-// Impede o servidor rejeitar o lançamento com "Categoria incompatível com o tipo"
-// quando a categoria original ficou oculta (troca de tipo) ou foi excluída.
-function categoriaValida() {
-  const valor = $('#tr-cat').value;
-  if (!valor) return true;
-  const opt = $('#tr-cat').querySelector(`option[value="${valor}"]`);
-  return !!opt && !opt.hidden && (opt.dataset.tipo || '') === $('#tr-tipo').value;
-}
-$('#tr-tipo').addEventListener('change', sincronizarCategorias);
-
-async function salvarTransacao(e) {
-  e.preventDefault();
-  if (!categoriaValida()) { sincronizarCategorias(); }
-  const corpo = {
-    tipo: $('#tr-tipo').value, categoria_id: $('#tr-cat').value || null,
-    projeto_id: $('#tr-tipo').value === 'despesa' ? $('#tr-projeto').value || null : null,
-    descricao: $('#tr-desc').value, valor: valorBR($('#tr-valor').value),
-    data: $('#tr-data').value, vencimento: $('#tr-venc').value || null,
-    status: $('#tr-status').value, forma_pagamento: $('#tr-forma').value,
-    observacoes: $('#tr-obs').value || null
-  };
-  try {
-    if (editandoId) await api('/transacoes/' + editandoId, { method: 'PUT', body: corpo });
-    else await api('/transacoes', { method: 'POST', body: corpo });
-    $('#modal-trans').close();
-    toast(editandoId ? 'Transação atualizada!' : 'Transação registrada!');
-    carregarPagina(paginaAtiva());
-  } catch (err) { toast(err.message, true); }
-}
 
 // Importação de planilha de transações (xlsx ou csv)
 $$('#btn-importar, #btn-importar-rel').forEach(btn => btn.addEventListener('click', () => {
@@ -830,18 +912,15 @@ window.excluirTrans = async id => {
   catch (err) { toast(err.message, true); }
 };
 
-// Duplica uma transação: abre o modal pré-preenchido com a data de hoje — ideal para recorrências
+// Duplica uma transação no fluxo guiado, usando a data de hoje.
 window.duplicarTrans = id => {
   const t = window._transCache?.[id];
   if (!t) return;
-  abrirModal(null);
-  $('#modal-titulo').textContent = 'Duplicar transação';
-  $('#tr-tipo').value = t.tipo; sincronizarCategorias();
-  $('#tr-cat').value = t.categoria_id || '';
-  $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor; aplicarMascaraNumerica($('#tr-valor'));
-  $('#tr-data').value = new Date().toISOString().slice(0, 10); // data = hoje
-  $('#tr-venc').value = ''; $('#tr-status').value = 'pago';
-  $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
+  abrirModal(null, {
+    tipo: t.tipo, categoria_id: t.categoria_id || '', descricao: t.descricao,
+    valor: t.valor, data: dataHojeLocal(), status: 'pago',
+    forma_pagamento: t.forma_pagamento, observacoes: t.observacoes || ''
+  });
 };
 
 /* ===================== RELATÓRIOS ===================== */
@@ -1896,6 +1975,7 @@ async function iniciarApp() {
   initPeriodo();
   const pag = paginaAtiva();
   $('#titulo-pagina').textContent = TITULOS[pag];
+  $('#titulo-pagina').dataset.icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag] || '';
   await preencherCategorias();
   await carregarPagina(pag);
 }
