@@ -23,3 +23,5 @@ services:
         value: admin
       - key: SEED_PASSWORD
         sync: false
+      - key: SEED_NOME
+        value: Jessica
