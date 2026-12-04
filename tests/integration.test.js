@@ -26,7 +26,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
   });
   server = await start(0);
   let base = `http://127.0.0.1:${server.address().port}`;
-  let token, cookie, recCat, desCat, transaction, pending;
+  let token, cookie, recCat, desCat, transaction, pending, maintenanceEquipmentId;
   const call = async (path, method = 'GET', body, auth = token) => {
     const r = await fetch(base + path, { method, headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = r.headers.get('content-type')?.includes('application/json') ? await r.json() : await r.text();
@@ -38,7 +38,9 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/live')).data.status, 'ok');
     assert.equal((await call('/')).status, 200);
     assert.equal((await call('/img/inexistente.svg')).status, 404);
-    for (const p of ['/api/dashboard','/api/transacoes','/api/relatorios','/api/resultados','/api/planejamento/categorias','/api/planejamento/metas','/api/planejamento/orcamentos','/api/planejamento/projetadas']) assert.equal((await call(p)).status, 401, p);
+    for (const p of ['/api/dashboard','/api/lembretes','/api/previsao-caixa','/api/transacoes','/api/relatorios','/api/resultados','/api/planejamento/categorias','/api/planejamento/metas','/api/planejamento/orcamentos','/api/planejamento/projetadas','/api/planejamento/projetos','/api/silagem','/api/equipamentos']) assert.equal((await call(p)).status, 401, p);
+    assert.equal((await call('/api/saldo-inicial','PUT',{valor:0,data_base:'2026-11-04'},null)).status,401);
+    assert.equal((await call('/api/silagem/estoque-minimo','PUT',{estoque_minimo_kg:0},null)).status,401);
     assert.equal((await call('/api/contas')).status,401);
   });
   await t.test('login inválido, válido, cookie HttpOnly e sessão autenticada', async () => {
@@ -73,15 +75,21 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     await call('/api/transacoes','POST',movement({ valor: 777,data:'2025-11-04' }));
     await call('/api/transacoes','POST',movement({ valor: 888,data:'2026-12-01' }));
     const { rows: [categoriaVendaGado] } = await pool.query(
-      "INSERT INTO categorias (nome,tipo,cor) VALUES ('Venda de Gado','receita','#6d4c41') ON CONFLICT (nome,tipo) DO UPDATE SET nome=EXCLUDED.nome RETURNING id");
+      "INSERT INTO categorias (nome,tipo,cor) VALUES ('VENDA DE GADO','receita','#6d4c41') ON CONFLICT (nome,tipo) DO UPDATE SET nome=EXCLUDED.nome RETURNING id");
     const vendaGado = await call('/api/transacoes','POST',movement({ categoria_id: categoriaVendaGado.id, valor: 5000 }));
     assert.equal(vendaGado.status,201);
+    const linkedVenda = await call('/api/transacoes','POST',movement({ descricao:'Venda de rebanho vinculada',valor:3000 }));
+    const { rows: [owner] } = await pool.query('SELECT id FROM usuarios WHERE username=$1',[process.env.SEED_USERNAME]);
+    await pool.query(
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,valor,data)
+       VALUES ($1,$2,'venda','Venda vinculada',1,3000,'2026-11-04')`, [owner.id,linkedVenda.data.id]);
     const r=await call('/api/dashboard?ano=2026&mes=11'); assert.equal(r.status,200);
     assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.resumo.despesas,200.05); assert.ok(Math.abs(r.data.resumo.saldo-800.05)<1e-9);
     assert.equal(r.data.resumo.aPagar,50.1); assert.equal(r.data.resumo.aReceber,undefined); assert.equal(r.data.resumo.pendentesQtd,1);
     assert.ok(r.data.serie12.every(s=>s.mes>='2025-12'&&s.mes<='2026-11'));
+    assert.equal(r.data.serie12.find(s=>s.mes==='2026-11'&&s.tipo==='receita').total,1000.1);
     assert.equal(r.data.despesasPorCategoria[0].total,200.05);
-    const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,6);
+    const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,7);
     assert.equal((await call('/api/transacoes?porPagina=-1')).data.porPagina,1);
     assert.equal((await call('/api/dashboard?mes=13')).status,400);
     assert.equal((await call('/api/transacoes?de=2026-02-30')).status,400);
@@ -89,7 +97,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/api/dashboard?ano=2026')).data.resumo.receitas,1888.1);
   });
   await t.test('relatórios e CSV seguro', async () => {
-    const r=await call('/api/relatorios?ano=2026&mes=11'); assert.equal(r.status,200); assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.porMes['2026-11'].despesas,200.05);
+    const r=await call('/api/relatorios?ano=2026&mes=11'); assert.equal(r.status,200); assert.equal(r.data.resumo.receitas,9000.1); assert.equal(r.data.porMes['2026-11'].despesas,200.05);
     const x=(await call('/api/transacoes','POST',movement({ descricao:'=HYPERLINK("exemplo")',valor:1 }))).data;
     const csv=await call('/api/relatorios?ano=2026&mes=11&formato=csv'); assert.equal(csv.status,200); assert.match(csv.data,/'=HYPERLINK/); assert.match(csv.data,/2026-11-04/);
     await call('/api/transacoes/'+x.id,'DELETE');
@@ -136,6 +144,15 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     const retirada={evento:'uso',tipo:'milho',quantidade_toneladas:0.75,data:'2026-11-16'};
     const ret=await Promise.all([call('/api/silagem','POST',retirada),call('/api/silagem','POST',retirada)]);
     assert.deepEqual(ret.map(x=>x.status).sort(),[201,409]);
+    assert.equal((await call('/api/silagem/estoque-minimo','PUT',{estoque_minimo_kg:-1})).status,400);
+    assert.equal((await call('/api/silagem/estoque-minimo','PUT',{estoque_minimo_kg:300})).status,200);
+    const silagemAtual=(await call('/api/silagem')).data;
+    assert.equal(silagemAtual.resumo.estoque_kg,250);
+    assert.equal(silagemAtual.resumo.estoque_baixo,true);
+    const alertaSilagem=(await call('/api/lembretes')).data.lembretes.find(item=>item.tipo==='silagem');
+    assert.equal(alertaSilagem.estoque_kg,250); assert.equal(alertaSilagem.estoque_minimo_kg,300);
+    assert.equal((await call('/api/silagem/estoque-minimo','PUT',{estoque_minimo_kg:0})).status,200);
+    assert.ok(!(await call('/api/lembretes')).data.lembretes.some(item=>item.tipo==='silagem'));
     assert.equal((await call('/api/silagem/'+estoque.data.id,'DELETE')).status,409);
     const item=(await call('/api/checklist','POST',{titulo:'Histórico permanente'})).data;
     await pool.query("UPDATE checklist SET feito=true, feito_em=now()-interval '3 days', expira_em=now()-interval '2 days' WHERE id=$1",[item.id]);
@@ -161,12 +178,234 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/api/planejamento/projetadas')).data.length,0);
     assert.equal((await call('/api/planejamento/orcamentos/'+b.data.id,'DELETE')).status,200);
   });
+  await t.test('projetos gerais da fazenda e etapas', async () => {
+    const projeto=await call('/api/planejamento/projetos','POST',{titulo:'Irrigação',descricao:'Implantação do sistema de irrigação',orcamento_estimado:40000,prazo:'2027-03-01'});
+    assert.equal(projeto.status,201);
+    assert.equal((await call('/api/planejamento/projetos','POST',{titulo:' ',orcamento_estimado:-1})).status,400);
+    assert.equal((await call('/api/planejamento/projetos','POST',{titulo:'Projeto inválido',prazo:'2026-02-30'})).status,400);
+    const etapa=await call(`/api/planejamento/projetos/${projeto.data.id}/etapas`,'POST',{titulo:'Comprar maquinário',custo_estimado:12000,prazo:'2026-12-01'});
+    assert.equal(etapa.status,201);
+    assert.equal((await call(`/api/planejamento/projetos/${projeto.data.id}/etapas`,'POST',{titulo:'Etapa inválida',custo_estimado:-1})).status,400);
+    assert.equal((await call('/api/planejamento/projetos/999999/etapas','POST',{titulo:'Etapa órfã'})).status,404);
+    const gastoProjeto=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Compra vinculada à irrigação',valor:5000,projeto_id:projeto.data.id}));
+    const contaProjeto=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Parcela da irrigação',valor:1000,status:'pendente',projeto_id:projeto.data.id}));
+    const receitaProjeto=await call('/api/transacoes','POST',movement({projeto_id:projeto.data.id}));
+    assert.deepEqual([gastoProjeto.status,contaProjeto.status,receitaProjeto.status],[201,201,400]);
+    const list=(await call('/api/planejamento/projetos')).data;
+    const saved=list.find(p=>p.id===projeto.data.id);
+    assert.equal(saved.orcamento_estimado,40000); assert.equal(saved.custo_etapas,12000);
+    assert.equal(saved.gasto_realizado,5000); assert.equal(saved.gasto_pendente,1000);
+    assert.equal(saved.etapas[0].titulo,'Comprar maquinário');
+    assert.equal((await call('/api/planejamento/projetos/etapas/'+etapa.data.id,'PUT',{concluida:true})).data.concluida,true);
+    assert.equal((await call('/api/planejamento/projetos/etapas/'+etapa.data.id,'PUT',{concluida:'sim'})).status,400);
+    const exportResponse=await fetch(base+'/api/relatorios/geral.xlsx',{headers:{Authorization:'Bearer '+token}});
+    assert.equal(exportResponse.status,200);
+    const workbook=new (require('exceljs').Workbook)();
+    await workbook.xlsx.load(Buffer.from(await exportResponse.arrayBuffer()));
+    assert.equal(workbook.getWorksheet('Projetos da fazenda').getCell(2,1).value,'Irrigação');
+    assert.equal(workbook.getWorksheet('Projetos da fazenda').getCell(2,5).value,'Comprar maquinário');
+    const movimentos=workbook.getWorksheet('Movimentações');
+    assert.ok(movimentos.getRows(2,movimentos.rowCount-1).some(row=>row.getCell(4).value==='Compra vinculada à irrigação'&&row.getCell(5).value==='Irrigação'));
+    assert.equal((await call('/api/transacoes/'+gastoProjeto.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/transacoes/'+contaProjeto.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/planejamento/projetos/etapas/'+etapa.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/planejamento/projetos/'+projeto.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/planejamento/projetos/'+projeto.data.id)).status,404);
+  });
+  await t.test('cadastro de equipamentos, histórico e alertas de manutenção', async () => {
+    const { rows: [owner] } = await pool.query("SELECT id,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS hoje FROM usuarios WHERE username=$1",[process.env.SEED_USERNAME]);
+    const transacoesAntes=(await pool.query('SELECT count(*)::int AS n FROM transacoes WHERE usuario_id=$1',[owner.id])).rows[0].n;
+    const deslocar = dias => {
+      const data = new Date(owner.hoje + 'T12:00:00Z');
+      data.setUTCDate(data.getUTCDate() + dias);
+      return data.toISOString().slice(0,10);
+    };
+    assert.equal((await call('/api/equipamentos','POST',{nome:' ',tipo:'maquina'})).status,400);
+    assert.equal((await call('/api/equipamentos','POST',{nome:'Trator de teste',tipo:'maquina',horimetro_atual:-1})).status,400);
+    const equipamento=await call('/api/equipamentos','POST',{nome:'Trator de teste',tipo:'maquina',marca_modelo:'Modelo teste',identificacao:'EQ-001',horimetro_atual:120});
+    assert.equal(equipamento.status,201); maintenanceEquipmentId=equipamento.data.id;
+    assert.equal((await call('/api/equipamentos/manutencoes','POST',{equipamento_id:maintenanceEquipmentId,titulo:'Sem prazo',tipo:'preventiva'})).status,400);
+    const atingida=await call('/api/equipamentos/manutencoes','POST',{
+      equipamento_id:maintenanceEquipmentId,titulo:'Revisão por horímetro',tipo:'preventiva',
+      data_prevista:deslocar(8),horimetro_previsto:120
+    });
+    const porData=await call('/api/equipamentos/manutencoes','POST',{
+      equipamento_id:maintenanceEquipmentId,titulo:'Troca programada',tipo:'preventiva',
+      data_prevista:deslocar(5)
+    });
+    assert.deepEqual([atingida.status,porData.status],[201,201]);
+    const lembretes=(await call('/api/lembretes')).data.lembretes.filter(item=>item.tipo==='manutencao');
+    assert.equal(lembretes.find(item=>item.id===atingida.data.id).dias_restantes,0);
+    assert.equal(lembretes.find(item=>item.id===porData.data.id).dias_restantes,5);
+    assert.equal((await call(`/api/equipamentos/${maintenanceEquipmentId}/horimetro`,'PATCH',{horimetro_atual:100})).status,200);
+    assert.ok(!(await call('/api/lembretes')).data.lembretes.some(item=>item.tipo==='manutencao'&&item.id===atingida.data.id));
+    assert.equal((await call(`/api/equipamentos/${maintenanceEquipmentId}/horimetro`,'PATCH',{horimetro_atual:'-1'})).status,400);
+
+    const historico=await call('/api/equipamentos/manutencoes','POST',{
+      equipamento_id:maintenanceEquipmentId,titulo:'Serviço concluído',tipo:'corretiva',
+      status:'concluida',data_realizada:owner.hoje,custo:350.75,horimetro_real:121.5
+    });
+    assert.equal(historico.status,201); assert.equal(historico.data.custo,350.75);
+    assert.equal((await call('/api/equipamentos/manutencoes','POST',{
+      equipamento_id:maintenanceEquipmentId,titulo:'Data futura inválida',tipo:'inspecao',
+      status:'concluida',data_realizada:deslocar(1),custo:1
+    })).status,400);
+    assert.equal((await call('/api/equipamentos')).data.equipamentos.find(e=>e.id===maintenanceEquipmentId).horimetro_atual,121.5);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM transacoes WHERE usuario_id=$1',[owner.id])).rows[0].n,transacoesAntes);
+    assert.equal((await call('/api/equipamentos/manutencoes/'+porData.data.id+'/concluir','PUT',{
+      data_realizada:deslocar(-1),custo_real:125.5,horimetro_real:122
+    })).status,200);
+    assert.equal((await call('/api/equipamentos/manutencoes/'+porData.data.id,'DELETE')).status,409);
+    assert.equal((await call('/api/equipamentos/manutencoes/'+atingida.data.id,'DELETE')).status,200);
+    assert.equal((await call(`/api/equipamentos/${maintenanceEquipmentId}/arquivar`,'PATCH',{})).status,200);
+    assert.equal((await call('/api/equipamentos/manutencoes','POST',{
+      equipamento_id:maintenanceEquipmentId,titulo:'Não agendar arquivado',tipo:'preventiva',data_prevista:deslocar(2)
+    })).status,404);
+    assert.equal((await call('/api/equipamentos')).data.equipamentos.find(e=>e.id===maintenanceEquipmentId).ativo,false);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM manutencoes_equipamentos WHERE usuario_id=$1 AND equipamento_id=$2',[owner.id,maintenanceEquipmentId])).rows[0].n,3);
+  });
+
+  await t.test('lembretes de contas e prazos próximos ou vencidos', async () => {
+    const { rows: [owner] } = await pool.query("SELECT id,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS hoje FROM usuarios WHERE username=$1",[process.env.SEED_USERNAME]);
+    const deslocar = dias => {
+      const data = new Date(owner.hoje + 'T12:00:00Z');
+      data.setUTCDate(data.getUTCDate() + dias);
+      return data.toISOString().slice(0,10);
+    };
+    const transacoes = [];
+    let contaId, metaId, projetoId, projetoEtapaId, projetoSemEtapasId;
+    try {
+      const perto=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Lembrete em cinco dias',valor:30,status:'pendente',data:owner.hoje,vencimento:deslocar(5)}));
+      const atrasada=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Lembrete vencido',valor:20,status:'pendente',data:owner.hoje,vencimento:deslocar(-2)}));
+      const distante=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Lembrete fora da janela',valor:10,status:'pendente',data:owner.hoje,vencimento:deslocar(6)}));
+      const receita=await call('/api/transacoes','POST',movement({descricao:'Receita pendente sem lembrete de conta',valor:15,status:'pendente',data:owner.hoje,vencimento:deslocar(2)}));
+      assert.deepEqual([perto.status,atrasada.status,distante.status,receita.status],[201,201,201,201]);
+      transacoes.push(perto.data.id,atrasada.data.id,distante.data.id,receita.data.id);
+
+      const conta=await call('/api/contas-pagar','POST',{titulo:'Parcela com lembrete',valor_total:40,parcelas:1,primeiro_vencimento:deslocar(3)});
+      assert.equal(conta.status,201); contaId=conta.data.id;
+      const { rows: [parcela] }=await pool.query('SELECT id FROM parcelas_contas WHERE conta_id=$1',[contaId]);
+      const meta=await call('/api/planejamento/metas','POST',{titulo:'Meta com prazo',valor_alvo:100,prazo:deslocar(4)});
+      assert.equal(meta.status,201); metaId=meta.data.id;
+      const projeto=await call('/api/planejamento/projetos','POST',{titulo:'Projeto com prazo',prazo:deslocar(4)});
+      assert.equal(projeto.status,201); projetoSemEtapasId=projeto.data.id;
+      const projetoEtapa=await call('/api/planejamento/projetos','POST',{titulo:'Etapa próxima'});
+      assert.equal(projetoEtapa.status,201); projetoId=projetoEtapa.data.id;
+      const etapa=await call(`/api/planejamento/projetos/${projetoId}/etapas`,'POST',{titulo:'Prazo de etapa',prazo:deslocar(2)});
+      assert.equal(etapa.status,201); projetoEtapaId=etapa.data.id;
+
+      const resposta=await call('/api/lembretes');
+      assert.equal(resposta.status,200); assert.equal(resposta.data.dias_antecedencia,5);
+      const lembretes=resposta.data.lembretes;
+      const localizar=(tipo,id)=>lembretes.find(item=>item.tipo===tipo&&item.id===id);
+      assert.equal(localizar('conta',perto.data.id).dias_restantes,5);
+      assert.equal(localizar('conta',atrasada.data.id).dias_restantes,-2);
+      assert.ok(!lembretes.some(item=>item.tipo==='conta'&&item.id===distante.data.id));
+      assert.ok(!lembretes.some(item=>item.tipo==='conta'&&item.id===receita.data.id));
+      assert.equal(localizar('parcela',parcela.id).dias_restantes,3);
+      assert.equal(localizar('meta',metaId).dias_restantes,4);
+      assert.equal(localizar('etapa',projetoEtapaId).dias_restantes,2);
+      assert.equal(localizar('projeto',projetoSemEtapasId).dias_restantes,4);
+    } finally {
+      if (transacoes.length) await pool.query('DELETE FROM transacoes WHERE id=ANY($1::int[]) AND usuario_id=$2',[transacoes,owner.id]);
+      if (contaId) await pool.query('DELETE FROM contas_pagar WHERE id=$1 AND usuario_id=$2',[contaId,owner.id]);
+      if (metaId) await pool.query('DELETE FROM metas WHERE id=$1 AND usuario_id=$2',[metaId,owner.id]);
+      for (const id of [projetoId,projetoSemEtapasId].filter(Boolean))
+        await pool.query('DELETE FROM projetos_fazenda WHERE id=$1 AND usuario_id=$2',[id,owner.id]);
+    }
+  });
+  await t.test('previsão de caixa inclui pendências e projeções sem duplicar parcelas pagas', async () => {
+    const { rows: [owner] } = await pool.query("SELECT id,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS hoje FROM usuarios WHERE username=$1",[process.env.SEED_USERNAME]);
+    const deslocar = dias => {
+      const data = new Date(owner.hoje + 'T12:00:00Z');
+      data.setUTCDate(data.getUTCDate() + dias);
+      return data.toISOString().slice(0,10);
+    };
+    const antes=await call('/api/previsao-caixa');
+    assert.equal(antes.status,200);
+    const ids=[];
+    let contaId, despesaProjetadaId;
+    try {
+      const receita=await call('/api/transacoes','POST',movement({descricao:'Previsão: recebimento',valor:200,status:'pendente',data:owner.hoje,vencimento:deslocar(7)}));
+      const despesa=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Previsão: conta',valor:50,status:'pendente',data:owner.hoje,vencimento:deslocar(3)}));
+      const atrasada=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Previsão: atrasada',valor:15,status:'pendente',data:owner.hoje,vencimento:deslocar(-2)}));
+      const semVencimento=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Previsão: sem vencimento',valor:5,status:'pendente',data:owner.hoje}));
+      const distante=await call('/api/transacoes','POST',movement({tipo:'despesa',categoria_id:desCat,descricao:'Previsão: fora do prazo',valor:45,status:'pendente',data:owner.hoje,vencimento:deslocar(31)}));
+      assert.deepEqual([receita.status,despesa.status,atrasada.status,semVencimento.status,distante.status],[201,201,201,201,201]);
+      ids.push(receita.data.id,despesa.data.id,atrasada.data.id,semVencimento.data.id,distante.data.id);
+
+      const { rows: [vendaCat] } = await pool.query("SELECT id FROM categorias WHERE tipo='receita' AND lower(trim(nome))='venda de gado' LIMIT 1");
+      const vendaGado=await call('/api/transacoes','POST',movement({categoria_id:vendaCat.id,descricao:'Previsão: venda de gado',valor:500,status:'pendente',data:owner.hoje,vencimento:deslocar(5)}));
+      assert.equal(vendaGado.status,201); ids.push(vendaGado.data.id);
+      await pool.query(
+        `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,valor,data)
+         VALUES ($1,$2,'venda','Venda prevista',1,500,$3)`, [owner.id,vendaGado.data.id,deslocar(5)]);
+
+      const conta=await call('/api/contas-pagar','POST',{titulo:'Previsão: parcela',valor_total:80,parcelas:1,primeiro_vencimento:deslocar(10)});
+      assert.equal(conta.status,201); contaId=conta.data.id;
+      const projetada=await call('/api/planejamento/projetadas','POST',{descricao:'Previsão: planejada',valor:20,data_prevista:deslocar(15),categoria_id:desCat});
+      assert.equal(projetada.status,201); despesaProjetadaId=projetada.data.id;
+
+      const durante=await call('/api/previsao-caixa');
+      assert.equal(durante.status,200);
+      assert.equal(durante.data.horizonte_dias,30);
+      assert.equal(durante.data.saldo_registrado,antes.data.saldo_registrado);
+      assert.equal(durante.data.entradas_previstas,antes.data.entradas_previstas+200);
+      assert.equal(durante.data.saidas_previstas,antes.data.saidas_previstas+170);
+      assert.equal(durante.data.saldo_projetado,antes.data.saldo_projetado+30);
+      assert.ok(!durante.data.itens.some(item=>item.descricao==='Previsão: venda de gado'));
+      assert.ok(!durante.data.itens.some(item=>item.descricao==='Previsão: fora do prazo'));
+      assert.ok(durante.data.itens.some(item=>item.descricao==='Previsão: atrasada'&&item.atrasado));
+      assert.ok(durante.data.itens.some(item=>item.descricao==='Previsão: sem vencimento'&&item.sem_vencimento));
+      assert.equal(durante.data.semanas.reduce((s,semana)=>s+semana.entradas,0),durante.data.entradas_previstas);
+      assert.equal(durante.data.semanas.reduce((s,semana)=>s+semana.saidas,0),durante.data.saidas_previstas);
+
+      const { rows: [parcela] }=await pool.query('SELECT id FROM parcelas_contas WHERE conta_id=$1',[contaId]);
+      const baixa=await call('/api/contas-pagar/parcela/'+parcela.id+'/pagar','PATCH',{paga_em:owner.hoje});
+      assert.equal(baixa.status,200); ids.push(baixa.data.transacao_id);
+      const depois=await call('/api/previsao-caixa');
+      assert.equal(depois.data.saldo_registrado,durante.data.saldo_registrado-80);
+      assert.equal(depois.data.saidas_previstas,durante.data.saidas_previstas-80);
+      assert.equal(depois.data.saldo_projetado,durante.data.saldo_projetado);
+
+      const saldoInicial=await call('/api/saldo-inicial','PUT',{valor:1000,data_base:owner.hoje});
+      assert.equal(saldoInicial.status,200);
+      const comSaldoInicial=await call('/api/previsao-caixa');
+      assert.equal(comSaldoInicial.data.saldo_registrado,1000);
+      assert.deepEqual(comSaldoInicial.data.saldo_inicial,{configurado:true,valor:1000,data_base:owner.hoje});
+      assert.equal((await call('/api/saldo-inicial','PUT',{valor:1000,data_base:deslocar(1)})).status,400);
+      assert.equal((await call('/api/saldo-inicial','DELETE')).status,200);
+      const semSaldoInicial=await call('/api/previsao-caixa');
+      assert.equal(semSaldoInicial.data.saldo_registrado,antes.data.saldo_registrado-80);
+    } finally {
+      if (ids.length) {
+        await pool.query('DELETE FROM mov_gado WHERE transacao_id=ANY($1::int[])',[ids]);
+        await pool.query('DELETE FROM transacoes WHERE id=ANY($1::int[]) AND usuario_id=$2',[ids,owner.id]);
+      }
+      if (contaId) await pool.query('DELETE FROM contas_pagar WHERE id=$1 AND usuario_id=$2',[contaId,owner.id]);
+      if (despesaProjetadaId) await pool.query('DELETE FROM despesas_projetadas WHERE id=$1 AND usuario_id=$2',[despesaProjetadaId,owner.id]);
+    }
+  });
   await t.test('isolamento por usuário, SQL injection e origem externa', async () => {
     const bcrypt=require('bcryptjs'); const jwt=require('jsonwebtoken'); const {randomUUID}=require('crypto');
     const u=(await pool.query("INSERT INTO usuarios (username,password_hash) VALUES ($1,$2) RETURNING id",['outro',await bcrypt.hash('unicaSenha12345',4)])).rows[0];
     const jti=randomUUID(); await pool.query("INSERT INTO sessoes VALUES ($1,$2,now()+interval '1 hour')",[jti,u.id]);
     const other=jwt.sign({id:u.id},process.env.JWT_SECRET,{jwtid:jti,expiresIn:'1h'});
     for (const method of ['GET','PUT','DELETE']) assert.equal((await call('/api/transacoes/'+transaction.id,method,method==='PUT'?movement():undefined,other)).status,404);
+    if (maintenanceEquipmentId) {
+      const maintenanceList=await call('/api/equipamentos','GET',undefined,other);
+      assert.equal(maintenanceList.status,200);
+      assert.ok(!maintenanceList.data.equipamentos.some(item=>item.id===maintenanceEquipmentId));
+      assert.equal((await call(`/api/equipamentos/${maintenanceEquipmentId}`,'PUT',{
+        nome:'Equipamento alheio',tipo:'maquina'
+      },other)).status,404);
+      assert.equal((await call(`/api/equipamentos/${maintenanceEquipmentId}/horimetro`,'PATCH',{
+        horimetro_atual:999
+      },other)).status,404);
+    }
+    const privateProject=(await call('/api/planejamento/projetos','POST',{titulo:'Projeto privado'})).data;
+    assert.equal((await call('/api/planejamento/projetos/'+privateProject.id,'DELETE',undefined,other)).status,404);
+    assert.equal((await call('/api/planejamento/projetos/'+privateProject.id,'DELETE')).status,200);
     assert.equal((await call('/api/transacoes?busca='+encodeURIComponent("' OR 1=1 --"))).data.total,0);
     const r=await fetch(base+'/api/transacoes',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:'https://externo.invalid'},body:JSON.stringify(movement())}); assert.equal(r.status,403);
   });
@@ -193,6 +432,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     try {
       await page.goto(base); await page.locator('#login-usuario').fill(process.env.SEED_USERNAME); await page.locator('#login-senha').fill(process.env.SEED_PASSWORD); await page.locator('#form-login button').click();
       await page.locator('#app').waitFor({state:'visible'}); await page.locator('#home-cartoes .home-cartao').first().waitFor();
+      assert.match(await page.locator('#home-cartoes').innerText(),/Silagem em estoque[\s\S]*kg/);
       // Home é a página inicial do sistema; o dashboard segue acessível pelo menu.
       assert.equal(await page.locator('#pagina-home .pagina:visible, #pagina-home.ativo').count(),1);
       assert.equal(await page.locator('.pagina:visible').count(),1);

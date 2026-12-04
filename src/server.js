@@ -33,6 +33,7 @@ app.use('/api', require('./routes/financeiro'));
 app.use('/api/planejamento', require('./routes/planejamento'));
 app.use('/api/gado', require('./routes/gado'));
 app.use('/api/silagem', require('./routes/silagem'));
+app.use('/api/equipamentos', require('./routes/equipamentos'));
 app.use('/api/checklist', require('./routes/checklist'));
 app.use('/api/contas-pagar', require('./routes/contas-pagar'));
 app.use('/api/importar', require('./routes/importar'));

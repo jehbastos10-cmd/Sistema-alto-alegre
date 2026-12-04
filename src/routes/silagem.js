@@ -5,7 +5,7 @@ const v = require('../validation');
 
 const router = express.Router();
 router.use(autenticar);
-for (const method of ['get', 'post', 'delete']) {
+for (const method of ['get', 'post', 'put', 'delete']) {
   const original = router[method].bind(router);
   router[method] = (path, handler) => original(path, (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch(next));
 }
@@ -18,13 +18,14 @@ const UNIDADES_PLANTIO = ['hectares', 'kg', 'sacos', 'mudas', 'metros'];
 // estoque em toneladas/kg, sacos produzidos/usados e custo por tonelada
 router.get('/', async (req, res) => {
   const uid = req.usuario.id;
-  const [{ rows }, { rows: plantios }] = await Promise.all([pool.query(
+  const [{ rows }, { rows: plantios }, { rows: configuracoes }] = await Promise.all([pool.query(
     `SELECT s.*, l.nome AS local_nome FROM silagem s
      LEFT JOIN locais_rebanho l ON l.id = s.local_id
      WHERE s.usuario_id=$1 ORDER BY s.data DESC, s.id DESC`, [uid]),
     pool.query(`SELECT p.*, l.nome AS local_nome FROM plantios p
       LEFT JOIN locais_rebanho l ON l.id = p.local_id
-      WHERE p.usuario_id=$1 ORDER BY p.data DESC, p.id DESC`, [uid])]);
+      WHERE p.usuario_id=$1 ORDER BY p.data DESC, p.id DESC`, [uid]),
+    pool.query('SELECT estoque_minimo_kg::float FROM configuracoes_silagem WHERE usuario_id=$1', [uid])]);
   const resumo = {
     produzido_t: 0, usado_t: 0, perdido_t: 0, estoque_t: 0, estoque_kg: 0,
     sacos_produzidos: 0, sacos_usados: 0, sacos_estoque: 0, custo_total: 0, custo_por_tonelada: null
@@ -39,10 +40,26 @@ router.get('/', async (req, res) => {
   }
   resumo.estoque_t = resumo.produzido_t - resumo.usado_t - resumo.perdido_t;
   resumo.estoque_kg = Math.round(resumo.estoque_t * 1000);
+  const estoqueMinimoKg = configuracoes[0] ? Number(configuracoes[0].estoque_minimo_kg) : 0;
+  resumo.estoque_minimo_kg = estoqueMinimoKg;
+  resumo.estoque_baixo = estoqueMinimoKg > 0 && resumo.estoque_kg <= estoqueMinimoKg;
   resumo.sacos_estoque = resumo.sacos_produzidos - resumo.sacos_usados;
   resumo.custo_por_tonelada = resumo.produzido_t > 0 ? resumo.custo_total / resumo.produzido_t : null;
   resumo.investimento_plantios = plantios.reduce((total, p) => total + Number(p.investimento), 0);
-  res.json({ registros: rows, plantios, resumo });
+  res.json({ registros: rows, plantios, resumo, configuracao: { estoque_minimo_kg: estoqueMinimoKg, alerta_ativo: estoqueMinimoKg > 0 } });
+});
+
+router.put('/estoque-minimo', async (req, res) => {
+  const valor = req.body?.estoque_minimo_kg;
+  if (!v.money(valor, true)) return res.status(400).json({ erro: 'Informe um estoque mínimo válido em quilogramas.' });
+  const { rows: [configuracao] } = await pool.query(
+    `INSERT INTO configuracoes_silagem (usuario_id,estoque_minimo_kg)
+     VALUES ($1,$2)
+     ON CONFLICT (usuario_id) DO UPDATE SET estoque_minimo_kg=EXCLUDED.estoque_minimo_kg, atualizado_em=now()
+     RETURNING estoque_minimo_kg::float`,
+    [req.usuario.id, Number(valor)]);
+  const estoqueMinimoKg = Number(configuracao.estoque_minimo_kg);
+  res.json({ estoque_minimo_kg: estoqueMinimoKg, alerta_ativo: estoqueMinimoKg > 0 });
 });
 
 router.post('/plantios', async (req, res) => {

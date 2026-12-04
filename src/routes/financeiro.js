@@ -1,10 +1,26 @@
 const express = require('express');
 const { pool } = require('../db');
 const { autenticar } = require('../middleware/auth');
-const { period } = require('../validation');
+const { period, date } = require('../validation');
 const ExcelJS = require('exceljs');
 const periodo = req => period(req.query);
 const arredondar = v => Math.round((v + Number.EPSILON) * 100) / 100;
+const saldoInicialValido = v => (typeof v === 'number' || typeof v === 'string') &&
+  Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 9999999999.99 &&
+  /^-?\d+(\.\d{1,2})?$/.test(String(v).trim());
+const receitaDoRebanho = `(
+  t.tipo <> 'receita' OR (
+    lower(trim(coalesce(c.nome, ''))) NOT IN ('gado de corte', 'venda de gado')
+    AND NOT EXISTS (
+      SELECT 1 FROM mov_gado m
+      WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM vendas_gado g
+      WHERE g.usuario_id=t.usuario_id AND g.transacao_id=t.id
+    )
+  )
+)`;
 
 const router = express.Router();
 router.use(autenticar);
@@ -13,10 +29,12 @@ router.use(autenticar);
 router.get('/relatorios/geral.xlsx', async (req, res, next) => {
   try {
     const uid = req.usuario.id;
-    const [trans, orc, metas, proj, gado] = await Promise.all([
+    const [trans, orc, metas, proj, gado, planos] = await Promise.all([
       pool.query(`SELECT t.data, t.tipo, coalesce(c.nome,'Sem categoria') AS categoria, t.descricao,
+                         coalesce(p.titulo,'') AS projeto,
                          t.valor::float AS valor, t.status, t.vencimento, t.forma_pagamento, t.observacoes
                   FROM transacoes t LEFT JOIN categorias c ON c.id=t.categoria_id
+                  LEFT JOIN projetos_fazenda p ON p.id=t.projeto_id AND p.usuario_id=t.usuario_id
                   WHERE t.usuario_id=$1 ORDER BY t.data, t.id`, [uid]),
       pool.query(`SELECT o.ano, o.mes, c.nome AS categoria, o.valor_limite::float AS valor_limite
                   FROM orcamentos o JOIN categorias c ON c.id=o.categoria_id WHERE o.usuario_id=$1 ORDER BY o.ano,o.mes,c.nome`, [uid]),
@@ -26,7 +44,13 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
                   FROM despesas_projetadas d LEFT JOIN categorias c ON c.id=d.categoria_id
                   WHERE d.usuario_id=$1 ORDER BY d.data_prevista`, [uid]),
       pool.query(`SELECT data, tipo, descricao, quantidade, peso_medio_arrobas::float AS peso_medio, valor::float AS valor,
-                         parceiro, observacoes FROM mov_gado WHERE usuario_id=$1 ORDER BY data, id`, [uid])
+                         parceiro, observacoes FROM mov_gado WHERE usuario_id=$1 ORDER BY data, id`, [uid]),
+      pool.query(`SELECT p.titulo AS projeto, p.descricao AS descricao_projeto,
+                         p.orcamento_estimado::float AS orcamento_estimado, p.prazo AS prazo_projeto,
+                         e.titulo AS etapa, e.custo_estimado::float AS custo_etapa,
+                         e.prazo AS prazo_etapa, e.concluida
+                  FROM projetos_fazenda p LEFT JOIN etapas_projeto e ON e.projeto_id=p.id
+                  WHERE p.usuario_id=$1 ORDER BY p.id,e.prazo NULLS LAST,e.id`, [uid])
     ]);
     const porMes = new Map();
     for (const t of trans.rows) {
@@ -52,6 +76,7 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
     add('Movimentações', [
       { header: 'Data', key: 'data', width: 14 }, { header: 'Tipo', key: 'tipo', width: 14 },
       { header: 'Categoria', key: 'categoria', width: 24 }, { header: 'Descrição', key: 'descricao', width: 36 },
+      { header: 'Projeto', key: 'projeto', width: 30 },
       { header: 'Valor (R$)', key: 'valor', width: 16 }, { header: 'Status', key: 'status', width: 16 },
       { header: 'Vencimento', key: 'vencimento', width: 14 }, { header: 'Forma de pagamento', key: 'forma_pagamento', width: 22 },
       { header: 'Observações', key: 'observacoes', width: 40 }
@@ -83,6 +108,12 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
       { header: 'Peso médio (@)', key: 'peso_medio', width: 14 }, { header: 'Valor (R$)', key: 'valor', width: 16 },
       { header: 'Parceiro', key: 'parceiro', width: 22 }, { header: 'Observações', key: 'observacoes', width: 40 }
     ], gado.rows.map(r => ({ ...r, tipo_label: ROTULO_GADO[r.tipo] || r.tipo })));
+    add('Projetos da fazenda', [
+      { header: 'Projeto', key: 'projeto', width: 30 }, { header: 'Descrição do projeto', key: 'descricao_projeto', width: 40 },
+      { header: 'Orçamento estimado (R$)', key: 'orcamento_estimado', width: 24 }, { header: 'Prazo do projeto', key: 'prazo_projeto', width: 18 },
+      { header: 'Etapa', key: 'etapa', width: 32 }, { header: 'Custo da etapa (R$)', key: 'custo_etapa', width: 20 },
+      { header: 'Prazo da etapa', key: 'prazo_etapa', width: 18 }, { header: 'Concluída', key: 'concluida', width: 14 }
+    ], planos.rows);
     const buffer = await wb.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="fazenda-alto-alegre-relatorio-geral.xlsx"');
@@ -90,7 +121,7 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Apaga somente os dados financeiros do usuário autenticado, mantendo usuário e categorias.
+// Apaga os dados financeiros e os projetos do usuário, mantendo usuário e categorias.
 router.delete('/dados-financeiros', async (req, res, next) => {
   if (req.body?.confirmacao !== 'APAGAR MEUS DADOS') return res.status(400).json({ erro: 'Confirmação inválida.' });
   const client = await pool.connect();
@@ -101,10 +132,270 @@ router.delete('/dados-financeiros', async (req, res, next) => {
     const orcamentos = await client.query('DELETE FROM orcamentos WHERE usuario_id=$1', [uid]);
     const metas = await client.query('DELETE FROM metas WHERE usuario_id=$1', [uid]);
     const projetadas = await client.query('DELETE FROM despesas_projetadas WHERE usuario_id=$1', [uid]);
+    const projetos = await client.query('DELETE FROM projetos_fazenda WHERE usuario_id=$1', [uid]);
+    const saldoInicial = await client.query('DELETE FROM configuracoes_financeiras WHERE usuario_id=$1', [uid]);
     await client.query('COMMIT');
-    res.json({ ok: true, removidos: { transacoes: transacoes.rowCount, orcamentos: orcamentos.rowCount, metas: metas.rowCount, despesasProjetadas: projetadas.rowCount } });
+    res.json({ ok: true, removidos: { transacoes: transacoes.rowCount, orcamentos: orcamentos.rowCount, metas: metas.rowCount, despesasProjetadas: projetadas.rowCount, projetos: projetos.rowCount, saldoInicial: saldoInicial.rowCount } });
   } catch (e) { await client.query('ROLLBACK'); next(e); }
   finally { client.release(); }
+});
+
+router.get('/lembretes', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `WITH hoje AS (
+         SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS data
+       ), lembretes AS (
+         SELECT 'conta'::text AS tipo, t.id, t.descricao AS titulo, t.vencimento,
+                t.valor::float AS valor, 'transacoes'::text AS pagina, NULL::float AS horimetro_previsto
+         FROM transacoes t
+         WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pendente'
+           AND t.vencimento IS NOT NULL
+         UNION ALL
+         SELECT 'parcela'::text, p.id,
+                CASE WHEN cp.parcelas > 1 THEN cp.titulo || ' · parcela ' || p.numero || '/' || cp.parcelas ELSE cp.titulo END,
+                p.vencimento, p.valor::float, 'contas'::text, NULL::float
+         FROM parcelas_contas p
+         JOIN contas_pagar cp ON cp.id=p.conta_id
+         WHERE cp.usuario_id=$1 AND NOT p.paga
+         UNION ALL
+         SELECT 'etapa'::text, e.id, pf.titulo || ' · ' || e.titulo, e.prazo,
+                NULL::float, 'planejamento'::text, NULL::float
+         FROM etapas_projeto e
+         JOIN projetos_fazenda pf ON pf.id=e.projeto_id
+         WHERE pf.usuario_id=$1 AND NOT e.concluida AND e.prazo IS NOT NULL
+         UNION ALL
+         SELECT 'projeto'::text, pf.id, pf.titulo, pf.prazo,
+                NULL::float, 'planejamento'::text, NULL::float
+         FROM projetos_fazenda pf
+         WHERE pf.usuario_id=$1 AND pf.prazo IS NOT NULL
+           AND (NOT EXISTS (SELECT 1 FROM etapas_projeto e WHERE e.projeto_id=pf.id)
+             OR EXISTS (SELECT 1 FROM etapas_projeto e WHERE e.projeto_id=pf.id AND NOT e.concluida))
+           AND NOT EXISTS (
+             SELECT 1 FROM etapas_projeto e
+             WHERE e.projeto_id=pf.id AND NOT e.concluida AND e.prazo IS NOT NULL
+           )
+         UNION ALL
+         SELECT 'meta'::text, m.id, m.titulo, m.prazo,
+                NULL::float, 'planejamento'::text, NULL::float
+         FROM metas m
+         WHERE m.usuario_id=$1 AND NOT m.concluida AND m.prazo IS NOT NULL
+         UNION ALL
+         SELECT 'manutencao'::text, m.id,
+                e.nome || ' · ' || m.titulo,
+                CASE WHEN m.horimetro_previsto IS NOT NULL AND e.horimetro_atual >= m.horimetro_previsto
+                     THEN h.data ELSE coalesce(m.data_prevista,h.data) END,
+                NULL::float, 'equipamentos'::text, m.horimetro_previsto::float
+         FROM manutencoes_equipamentos m
+         JOIN equipamentos e ON e.id=m.equipamento_id AND e.usuario_id=m.usuario_id
+         CROSS JOIN hoje h
+         WHERE m.usuario_id=$1 AND e.ativo AND m.status='agendada'
+           AND ((m.data_prevista IS NOT NULL AND m.data_prevista <= h.data + 5)
+             OR (m.horimetro_previsto IS NOT NULL AND e.horimetro_atual >= m.horimetro_previsto))
+       )
+       SELECT l.tipo, l.id, l.titulo, l.vencimento, l.valor, l.pagina, l.horimetro_previsto,
+              (l.vencimento - h.data)::int AS dias_restantes,
+              count(*) OVER()::int AS total
+       FROM lembretes l CROSS JOIN hoje h
+       WHERE l.vencimento <= h.data + 5
+       ORDER BY CASE WHEN l.vencimento < h.data THEN 0
+                     WHEN l.vencimento = h.data THEN 1 ELSE 2 END,
+                l.vencimento, l.tipo, l.id
+       LIMIT 20`, [req.usuario.id]);
+    const { rows: estoqueBaixo } = await pool.query(
+      `SELECT round(coalesce(sum(CASE WHEN s.evento IN ('colheita','producao')
+                   THEN s.quantidade_toneladas ELSE -s.quantidade_toneladas END),0) * 1000)::int AS estoque_kg,
+              c.estoque_minimo_kg::float AS estoque_minimo_kg
+       FROM configuracoes_silagem c
+       LEFT JOIN silagem s ON s.usuario_id=c.usuario_id
+       WHERE c.usuario_id=$1
+       GROUP BY c.estoque_minimo_kg
+       HAVING c.estoque_minimo_kg > 0
+          AND round(coalesce(sum(CASE WHEN s.evento IN ('colheita','producao')
+                       THEN s.quantidade_toneladas ELSE -s.quantidade_toneladas END),0) * 1000) <= c.estoque_minimo_kg`,
+      [req.usuario.id]);
+    const alertaEstoque = estoqueBaixo[0] ? {
+      tipo: 'silagem', id: 0, titulo: 'Estoque de silagem abaixo do mínimo',
+      vencimento: null, valor: null, pagina: 'silagem', dias_restantes: null,
+      estoque_kg: estoqueBaixo[0].estoque_kg,
+      estoque_minimo_kg: Number(estoqueBaixo[0].estoque_minimo_kg)
+    } : null;
+    const lembretes = alertaEstoque ? [alertaEstoque, ...rows.slice(0, 19)] : rows;
+    res.json({
+      lembretes,
+      total: Number(rows[0]?.total || 0) + (alertaEstoque ? 1 : 0),
+      dias_antecedencia: 5
+    });
+  } catch (e) { next(e); }
+});
+
+router.get('/previsao-caixa', async (req, res) => {
+  try {
+    const uid = req.usuario.id;
+    const horizonte = 30;
+    const [saldoResult, movimentosResult] = await Promise.all([
+      pool.query(
+        `WITH hoje AS (
+           SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS data
+         )
+         SELECT to_char(h.data, 'YYYY-MM-DD') AS hoje,
+                (cf.usuario_id IS NOT NULL) AS saldo_configurado,
+                cf.saldo_inicial::float AS saldo_inicial,
+                to_char(cf.data_base, 'YYYY-MM-DD') AS saldo_data_base,
+                coalesce(sum(CASE WHEN t.tipo='receita' THEN t.valor ELSE -t.valor END),0)::float AS saldo_movimentos
+         FROM hoje h
+         LEFT JOIN configuracoes_financeiras cf ON cf.usuario_id=$1
+         LEFT JOIN transacoes t ON t.usuario_id=$1 AND t.status='pago' AND t.data <= h.data
+           AND (cf.data_base IS NULL OR t.data > cf.data_base)
+         LEFT JOIN categorias c ON c.id=t.categoria_id
+         WHERE t.id IS NULL OR ${receitaDoRebanho}
+         GROUP BY h.data, cf.usuario_id, cf.saldo_inicial, cf.data_base`,
+        [uid]),
+      pool.query(
+        `WITH hoje AS (
+           SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS data
+         )
+         SELECT to_char(coalesce(greatest(t.vencimento,h.data),h.data), 'YYYY-MM-DD') AS data,
+                (t.vencimento < h.data) AS atrasado, (t.vencimento IS NULL) AS sem_vencimento, t.tipo,
+                t.valor::float AS valor, t.descricao, 'Lançamento pendente'::text AS origem
+         FROM transacoes t
+         LEFT JOIN categorias c ON c.id=t.categoria_id
+         CROSS JOIN hoje h
+         WHERE t.usuario_id=$1 AND t.status='pendente'
+           AND ((t.tipo='despesa' AND t.vencimento IS NULL) OR t.vencimento <= h.data + $2::int)
+           AND ${receitaDoRebanho}
+         UNION ALL
+         SELECT to_char(greatest(p.vencimento,h.data), 'YYYY-MM-DD'),
+                (p.vencimento < h.data), false, 'despesa'::text, p.valor::float,
+                CASE WHEN cp.parcelas > 1 THEN cp.titulo || ' · parcela ' || p.numero || '/' || cp.parcelas ELSE cp.titulo END,
+                'Parcela de conta'::text
+         FROM parcelas_contas p
+         JOIN contas_pagar cp ON cp.id=p.conta_id
+         CROSS JOIN hoje h
+         WHERE cp.usuario_id=$1 AND NOT p.paga AND p.vencimento <= h.data + $2::int
+         UNION ALL
+         SELECT to_char(d.data_prevista, 'YYYY-MM-DD'), false, false, 'despesa'::text,
+                d.valor::float, d.descricao, 'Despesa projetada'::text
+         FROM despesas_projetadas d
+         CROSS JOIN hoje h
+         WHERE d.usuario_id=$1 AND d.data_prevista BETWEEN h.data AND h.data + $2::int
+         ORDER BY data, tipo DESC, descricao`,
+        [uid, horizonte])
+    ]);
+
+    const hoje = saldoResult.rows[0].hoje;
+    const saldoConfigurado = saldoResult.rows[0].saldo_configurado;
+    const saldoInicial = saldoConfigurado ? Number(saldoResult.rows[0].saldo_inicial) : null;
+    const saldoMovimentos = Number(saldoResult.rows[0].saldo_movimentos);
+    const saldoRegistrado = arredondar((saldoInicial || 0) + saldoMovimentos);
+    const fim = new Date(`${hoje}T00:00:00Z`);
+    fim.setUTCDate(fim.getUTCDate() + horizonte);
+    const dataFim = fim.toISOString().slice(0, 10);
+    const dias = new Map();
+    const itens = movimentosResult.rows.map(item => ({
+      ...item,
+      valor: Number(item.valor)
+    }));
+    for (const item of itens) {
+      const dia = dias.get(item.data) || { entradas: 0, saidas: 0 };
+      dia[item.tipo === 'receita' ? 'entradas' : 'saidas'] += item.valor;
+      dias.set(item.data, dia);
+    }
+
+    const semanas = [];
+    let saldoProjetado = saldoRegistrado;
+    let menorSaldo = saldoRegistrado;
+    let dataMenorSaldo = hoje;
+    let primeiroDiaNegativo = saldoRegistrado < 0 ? hoje : null;
+    for (let inicio = 0; inicio <= horizonte; inicio += 7) {
+      const semana = {
+        numero: semanas.length + 1,
+        inicio: new Date(`${hoje}T00:00:00Z`),
+        fim: new Date(`${hoje}T00:00:00Z`),
+        entradas: 0,
+        saidas: 0,
+        saldo_acumulado: saldoProjetado
+      };
+      semana.inicio.setUTCDate(semana.inicio.getUTCDate() + inicio);
+      semana.fim.setUTCDate(semana.fim.getUTCDate() + Math.min(inicio + 6, horizonte));
+      for (let deslocamento = inicio; deslocamento <= Math.min(inicio + 6, horizonte); deslocamento++) {
+        const data = new Date(`${hoje}T00:00:00Z`);
+        data.setUTCDate(data.getUTCDate() + deslocamento);
+        const movimento = dias.get(data.toISOString().slice(0, 10)) || { entradas: 0, saidas: 0 };
+        semana.entradas += movimento.entradas;
+        semana.saidas += movimento.saidas;
+        saldoProjetado += movimento.entradas - movimento.saidas;
+        if (saldoProjetado < menorSaldo) {
+          menorSaldo = saldoProjetado;
+          dataMenorSaldo = data.toISOString().slice(0, 10);
+        }
+        if (saldoProjetado < 0 && !primeiroDiaNegativo) primeiroDiaNegativo = data.toISOString().slice(0, 10);
+      }
+      semana.inicio = semana.inicio.toISOString().slice(0, 10);
+      semana.fim = semana.fim.toISOString().slice(0, 10);
+      semana.entradas = arredondar(semana.entradas);
+      semana.saidas = arredondar(semana.saidas);
+      semana.saldo_acumulado = arredondar(saldoProjetado);
+      semanas.push(semana);
+    }
+
+    const entradasPrevistas = arredondar(itens.filter(i => i.tipo === 'receita').reduce((s, i) => s + i.valor, 0));
+    const saidasPrevistas = arredondar(itens.filter(i => i.tipo === 'despesa').reduce((s, i) => s + i.valor, 0));
+    res.json({
+      hoje,
+      data_fim: dataFim,
+      horizonte_dias: horizonte,
+      saldo_inicial: {
+        configurado: saldoConfigurado,
+        valor: saldoInicial,
+        data_base: saldoResult.rows[0].saldo_data_base
+      },
+      saldo_registrado: saldoRegistrado,
+      entradas_previstas: entradasPrevistas,
+      saidas_previstas: saidasPrevistas,
+      saldo_projetado: arredondar(saldoRegistrado + entradasPrevistas - saidasPrevistas),
+      menor_saldo_projetado: arredondar(menorSaldo),
+      data_menor_saldo: dataMenorSaldo,
+      primeiro_dia_negativo: primeiroDiaNegativo,
+      semanas,
+      itens
+    });
+  } catch (e) {
+    if (!e.status) console.error('Falha na previsão de caixa:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao calcular a previsão de caixa.' });
+  }
+});
+
+router.put('/saldo-inicial', async (req, res) => {
+  const b = req.body || {};
+  if (!saldoInicialValido(b.valor) || !date(b.data_base))
+    return res.status(400).json({ erro: 'Informe um saldo inicial e uma data válidos.' });
+  try {
+    const { rows: [hoje] } = await pool.query("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS data");
+    if (b.data_base > hoje.data)
+      return res.status(400).json({ erro: 'A data do saldo inicial não pode estar no futuro.' });
+    const { rows: [configuracao] } = await pool.query(
+      `INSERT INTO configuracoes_financeiras (usuario_id,saldo_inicial,data_base)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (usuario_id) DO UPDATE SET
+         saldo_inicial=EXCLUDED.saldo_inicial, data_base=EXCLUDED.data_base, atualizado_em=now()
+       RETURNING saldo_inicial::float AS valor, to_char(data_base,'YYYY-MM-DD') AS data_base`,
+      [req.usuario.id, Number(b.valor), b.data_base]);
+    res.json({ configurado: true, ...configuracao });
+  } catch (e) {
+    if (!e.status) console.error('Falha ao salvar saldo inicial:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao salvar o saldo inicial.' });
+  }
+});
+
+router.delete('/saldo-inicial', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM configuracoes_financeiras WHERE usuario_id=$1', [req.usuario.id]);
+    res.json({ configurado: false });
+  } catch (e) {
+    if (!e.status) console.error('Falha ao remover saldo inicial:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao remover o saldo inicial.' });
+  }
 });
 
 // GET /api/dashboard?ano=&mes=
@@ -112,20 +403,12 @@ router.get('/dashboard', async (req, res) => {
   try {
     const { ano, mes, de, ate } = periodo(req);
     const uid = req.usuario.id;
-
     // Vendas de gado são acompanhadas separadamente no módulo Gado & Rebanho.
     const { rows: tot } = await pool.query(
       `SELECT t.tipo, sum(t.valor)::float AS total
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-         AND (t.tipo <> 'receita' OR (
-           c.nome IS DISTINCT FROM 'Gado de corte'
-           AND c.nome IS DISTINCT FROM 'Venda de Gado'
-           AND NOT EXISTS (
-             SELECT 1 FROM mov_gado m
-             WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
-           )
-         ))
+         AND ${receitaDoRebanho}
        GROUP BY t.tipo`, [uid, de, ate]);
     const receitas = tot.find(r => r.tipo === 'receita')?.total || 0;
     const despesas = tot.find(r => r.tipo === 'despesa')?.total || 0;
@@ -169,14 +452,7 @@ router.get('/dashboard', async (req, res) => {
       `SELECT t.tipo, sum(t.valor)::float AS total FROM transacoes t
        LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-        AND (t.tipo <> 'receita' OR (
-          c.nome IS DISTINCT FROM 'Gado de corte'
-          AND c.nome IS DISTINCT FROM 'Venda de Gado'
-          AND NOT EXISTS (
-            SELECT 1 FROM mov_gado m
-            WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
-          )
-        ))
+         AND ${receitaDoRebanho}
        GROUP BY t.tipo`,
       [uid, fmt(dePrev), fmt(atePrev)]);
     const recPrev = prev.find(r => r.tipo === 'receita')?.total || 0;
@@ -185,8 +461,10 @@ router.get('/dashboard', async (req, res) => {
     // evolução dos últimos 12 meses (independente do filtro)
     const inicio12 = new Date(Date.UTC(ano, (mes || 12) - 12, 1));
     const { rows: serie } = await pool.query(
-      `SELECT to_char(data, 'YYYY-MM') AS mes, tipo, sum(valor)::float AS total
-       FROM transacoes WHERE usuario_id=$1 AND status='pago' AND data BETWEEN $2 AND $3
+      `SELECT to_char(t.data, 'YYYY-MM') AS mes, t.tipo, sum(t.valor)::float AS total
+       FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
+       WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
+         AND ${receitaDoRebanho}
        GROUP BY 1, 2 ORDER BY 1`, [uid, fmt(inicio12), ate]);
 
     const { rows: catDesp } = await pool.query(

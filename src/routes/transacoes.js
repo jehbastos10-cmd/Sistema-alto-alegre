@@ -8,7 +8,14 @@ const router = express.Router();
 router.use(autenticar);
 
 function validar(b) {
-  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
+  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.projeto_id != null && b.projeto_id !== '' && !v.integer(b.projeto_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
+}
+async function validarProjeto(usuarioId, tipo, projetoId) {
+  if (!projetoId) return true;
+  if (tipo !== 'despesa') return false;
+  const { rowCount } = await pool.query(
+    'SELECT 1 FROM projetos_fazenda WHERE id=$1 AND usuario_id=$2', [projetoId, usuarioId]);
+  return rowCount > 0;
 }
 router.param('id', (req,res,next,id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 router.get('/:id', async (req,res,next) => {
@@ -43,8 +50,9 @@ router.get('/', async (req, res) => {
     if (ate) where += ` AND t.data <= ${add(ate)}`;
 
     const { rows: totalRows } = await pool.query(`SELECT count(*)::int AS total FROM transacoes t WHERE ${where}`, params);
-    const sql = `SELECT t.*, c.nome AS categoria_nome, c.cor AS categoria_cor
+    const sql = `SELECT t.*, c.nome AS categoria_nome, c.cor AS categoria_cor, p.titulo AS projeto_titulo
                  FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
+                 LEFT JOIN projetos_fazenda p ON p.id=t.projeto_id AND p.usuario_id=t.usuario_id
                  WHERE ${where} ORDER BY t.data DESC, t.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     const { rows } = await pool.query(sql, [...params, porPagina, (pagina - 1) * porPagina]);
     res.json({ transacoes: rows, total: totalRows[0].total, pagina, porPagina });
@@ -64,11 +72,14 @@ router.post('/', async (req, res) => {
       const c = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND tipo=$2', [b.categoria_id,b.tipo]);
       if (!c.rowCount) return res.status(400).json({ erro: 'Categoria incompatível com o tipo.' });
     }
+    const projetoId = b.projeto_id || null;
+    if (!await validarProjeto(req.usuario.id, b.tipo, projetoId))
+      return res.status(400).json({ erro: 'Escolha um projeto válido para uma despesa.' });
     const { rows } = await pool.query(
-      `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes, projeto_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [req.usuario.id, b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
-      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null]
+      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null, projetoId]
     );
     res.status(201).json(rows[0]);
   } catch (e) {
@@ -83,17 +94,26 @@ router.put('/:id', async (req, res) => {
   if (erros.length) return res.status(400).json({ erro: erros.join(' ') });
   try {
     const b = req.body;
+    const { rows: [atual] } = await pool.query(
+      'SELECT projeto_id FROM transacoes WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
+    if (!atual) return res.status(404).json({ erro: 'Transação não encontrada.' });
     if (b.categoria_id) {
       const c = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND tipo=$2', [b.categoria_id,b.tipo]);
       if (!c.rowCount) return res.status(400).json({ erro: 'Categoria incompatível com o tipo.' });
     }
+    const projetoId = b.projeto_id === undefined
+      ? (b.tipo === 'despesa' ? atual.projeto_id : null)
+      : (b.projeto_id || null);
+    if (!await validarProjeto(req.usuario.id, b.tipo, projetoId))
+      return res.status(400).json({ erro: 'Escolha um projeto válido para uma despesa.' });
     const { rows } = await pool.query(
       `UPDATE transacoes SET tipo=$1, categoria_id=$2, descricao=$3, valor=$4, data=$5,
-              vencimento=$6, status=$7, forma_pagamento=$8, observacoes=$9, atualizado_em=now()
-       WHERE id=$10 AND usuario_id=$11 RETURNING *`,
+              vencimento=$6, status=$7, forma_pagamento=$8, observacoes=$9,
+              projeto_id=$10, atualizado_em=now()
+       WHERE id=$11 AND usuario_id=$12 RETURNING *`,
       [b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
       b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null,
-      req.params.id, req.usuario.id]
+      projetoId, req.params.id, req.usuario.id]
     );
     if (!rows[0]) return res.status(404).json({ erro: 'Transação não encontrada.' });
     res.json(rows[0]);

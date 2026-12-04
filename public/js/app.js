@@ -33,7 +33,7 @@ const valorBR = v => {
 function aplicarMascaraNumerica(campo, finalizar = false) {
   if (!campo?.dataset?.numFormat) return;
   const tipo = campo.dataset.numFormat;
-  const casas = tipo === 'moeda' ? 2 : tipo === 'decimal' ? 3 : 0;
+  const casas = tipo === 'moeda' || tipo === 'decimal2' ? 2 : tipo === 'decimal' ? 3 : 0;
   const antes = campo.value.slice(0, campo.selectionStart ?? campo.value.length);
   const digitosAntes = (antes.match(/\d/g) || []).length;
   const texto = campo.value.replace(/[^\d,]/g, '');
@@ -68,6 +68,7 @@ const fmtData = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') :
 localStorage.removeItem('token'); // Migração: a sessão passa a usar somente cookie HttpOnly.
 let usuario = null;
 let categorias = [];
+let projetosDisponiveis = [];
 let editandoId = null;
 let editandoCategoriaId = null;
 let paginaTrans = 1;
@@ -118,7 +119,7 @@ function confirmarAcao(mensagem, { titulo = 'Confirmar ação', botao = 'Confirm
   });
 }
 
-function solicitarValor({ titulo, descricao, rotulo = 'Valor (R$)', placeholder = 'Ex.: 250,00' }) {
+function solicitarValor({ titulo, descricao, rotulo = 'Valor (R$)', placeholder = 'Ex.: 250,00', formato = 'moeda' }) {
   const modal = $('#modal-valor');
   const campo = $('#modal-valor-campo');
   $('#modal-valor-titulo').textContent = titulo;
@@ -126,6 +127,7 @@ function solicitarValor({ titulo, descricao, rotulo = 'Valor (R$)', placeholder 
   $('#modal-valor-rotulo').textContent = rotulo;
   campo.value = '';
   campo.placeholder = placeholder;
+  campo.dataset.numFormat = formato;
   modal.returnValue = '';
   return new Promise(resolve => {
     modal.addEventListener('close', () => resolve(modal.returnValue === 'confirm' ? campo.value : null), { once: true });
@@ -157,7 +159,7 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
+const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento da Fazenda', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', equipamentos: 'Manutenção', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
 function sincronizarNavegacaoMobile(pag) {
   const atalhos = ['home', 'transacoes', 'relatorios'];
   $$('#mobile-nav [data-pagina]').forEach(botao => {
@@ -186,9 +188,10 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   a.classList.add('ativo');
   $$('.pagina').forEach(p => p.classList.remove('ativo'));
   const pag = a.dataset.pagina;
+  document.body.dataset.pagina = pag;
   $('#pagina-' + pag).classList.add('ativo');
   $('#titulo-pagina').textContent = TITULOS[pag];
-  const icone = { dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
+  const icone = { dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
   $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
   definirMenuMobileAberto(false);
@@ -203,10 +206,11 @@ $('#mobile-nav-menu').addEventListener('click', () => $('#btn-menu').click());
 $('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true; definirMenuMobileAberto(false); });
 
 function carregarPagina(pag) {
+  document.body.dataset.pagina = pag;
   const carregadores = {
     home: carregarHome,
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
-    planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
+    planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, equipamentos: carregarEquipamentos, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
   };
   const pagina = $('#pagina-' + pag);
   pagina?.setAttribute('aria-busy', 'true');
@@ -242,8 +246,7 @@ async function carregarHome() {
   const saudacao = hora < 6 ? 'Boa madrugada' : hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const nome = (usuario?.nome || usuario?.username || 'produtor').split(' ')[0];
   $('#home-saudacao').textContent = `${saudacao}, ${nome}.`;
-  $('#home-frase').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()) +
-    ' — a fazenda já está organizada para você. Comece conferindo o essencial.';
+  $('#home-frase').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
 
   const [dash, gado, silagem, tarefas] = await Promise.all([
     api('/dashboard'), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
@@ -255,29 +258,78 @@ async function carregarHome() {
   const aPagar = r.aPagar ?? 0;
   const rebanho = gado.rebanho?.cabecas ?? 0;
   const locais = (gado.por_local || []).filter(l => l.cabecas > 0).length;
-  const silo = (silagem.saldo ?? silagem.total ?? 0);
+  const siloKg = Number(silagem.resumo?.estoque_kg ?? (silagem.saldo ?? silagem.total ?? 0) * 1000);
   const tarefasAbertas = (tarefas.itens || tarefas || []).filter(i => !i.feito).length;
 
+  $('#home-saldo-valor').textContent = BRL(saldo);
+  $('#home-saldo-pendente').textContent = BRL(aPagar);
+  $('#home-saldo-receitas').textContent = BRL(r.receitas ?? 0);
+  $('#home-saldo-despesas').textContent = BRL(r.despesas ?? 0);
   const cartao = (icone, rotulo, valor, detalhe, pagina) => `
-    <article class="card home-cartao" ${pagina ? `data-pagina="${pagina}"` : ''}>
+    <a class="card home-cartao" href="#" ${pagina ? `data-pagina="${pagina}"` : ''}>
       <span class="home-cartao-icone" aria-hidden="true">${icone}</span>
       <div><small>${esc(rotulo)}</small><strong>${valor}</strong><span>${esc(detalhe)}</span></div>
-    </article>`;
+    </a>`;
   $('#home-cartoes').innerHTML = [
-    cartao('💰', 'Saldo do período', BRL(saldo), `A pagar pendente: ${BRL(aPagar)}`, 'dashboard'),
-    cartao('🐄', 'Rebanho atual', `${Number(rebanho).toLocaleString('pt-BR')} cabeça(s)`, locais ? `Distribuído em ${locais} local(is)` : 'Sem local definido', 'gado'),
-    cartao('🌾', 'Silagem em estoque', `${Number(silo).toLocaleString('pt-BR')} t`, 'Colheitas e usos registrados', 'silagem'),
-    cartao('✅', 'Tarefas do dia', `${tarefasAbertas} em aberto`, tarefasAbertas ? 'Confira o checklist' : 'Tudo em ordem por aqui', 'checklist')
+    cartao('🐄', 'Rebanho', `${Number(rebanho).toLocaleString('pt-BR')} ${Number(rebanho) === 1 ? 'cabeça' : 'cabeças'}`, locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local', 'gado'),
+    cartao('🌾', 'Silagem', `${siloKg.toLocaleString('pt-BR')} kg`, 'Em estoque', 'silagem'),
+    cartao('✅', 'Tarefas', `${tarefasAbertas} abertas`, tarefasAbertas ? 'Ver checklist' : 'Tudo em dia', 'checklist')
   ].join('');
-  $('#home-resumo-dia').textContent = aPagar > 0
-    ? `Há ${BRL(aPagar)} em contas pendentes no período. Receitas e despesas pagas somam ${BRL(r.receitas ?? 0)} e ${BRL(r.despesas ?? 0)}.`
-    : `Nenhuma pendência a pagar. Pagas no período: receitas ${BRL(r.receitas ?? 0)}, despesas ${BRL(r.despesas ?? 0)}.`;
   $('#home-atualizado').textContent = 'Atualizado às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  try {
+    const resposta = await api('/lembretes');
+    if (requestId !== homeRequest) return;
+    const lembretes = resposta.lembretes || [];
+    const total = Number(resposta.total) || 0;
+    $('#home-lembretes-contagem').textContent = total
+      ? `${total > lembretes.length ? `${lembretes.length} de ` : ''}${total} ${total === 1 ? 'lembrete' : 'lembretes'}`
+      : 'Tudo em dia';
+    $('#home-lembretes-lista').innerHTML = lembretes.length ? `
+      <div class="home-lembretes-itens">${lembretes.map(lembrete => {
+        const estoqueSilagem = lembrete.tipo === 'silagem';
+        const manutencao = lembrete.tipo === 'manutencao';
+        const dias = Number(lembrete.dias_restantes);
+        const financeiro = ['conta', 'parcela'].includes(lembrete.tipo);
+        const tipo = estoqueSilagem ? 'Estoque de silagem' : { conta: 'Conta a pagar', parcela: 'Parcela', etapa: 'Etapa do projeto', projeto: 'Projeto', meta: 'Meta', manutencao: 'Manutenção' }[lembrete.tipo] || 'Lembrete';
+        const status = estoqueSilagem ? 'Abaixo do mínimo' : dias < 0
+          ? `${financeiro ? 'Atrasada' : 'Prazo vencido'} há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? 'dia' : 'dias'}`
+          : dias === 0 ? (financeiro ? 'Vence hoje' : 'Prazo hoje')
+          : dias === 1 ? (financeiro ? 'Vence amanhã' : 'Prazo amanhã')
+          : `${financeiro ? 'Vence' : 'Prazo'} em ${dias} dias`;
+        const prioridade = estoqueSilagem ? 'estoque-baixo' : dias < 0 ? 'atrasado' : dias === 0 ? 'vence-hoje' : 'proximo';
+        const detalhes = estoqueSilagem
+          ? `Estoque: ${Number(lembrete.estoque_kg).toLocaleString('pt-BR')} kg · mínimo: ${Number(lembrete.estoque_minimo_kg).toLocaleString('pt-BR')} kg`
+          : `${tipo} · ${fmtData(lembrete.vencimento)}${manutencao && lembrete.horimetro_previsto != null ? ` · ${Number(lembrete.horimetro_previsto).toLocaleString('pt-BR')} h` : ''}${!manutencao && lembrete.valor != null ? ` · ${BRL(lembrete.valor)}` : ''}`;
+        return `<a class="home-lembrete-item" href="#" data-pagina="${esc(lembrete.pagina)}">
+          <span class="home-lembrete-conteudo">
+            <strong>${esc(lembrete.titulo)}</strong>
+            <small>${esc(detalhes)}</small>
+          </span>
+          <span class="home-lembrete-status ${prioridade}">${esc(status)}</span>
+        </a>`;
+      }).join('')}</div>
+      ${total > lembretes.length ? '<p class="home-lembretes-mais">Abra Contas, Planejamento ou Manutenção para ver os demais prazos.</p>' : ''}`
+      : '<p class="home-lembretes-vazio">Tudo em dia. Contas e prazos próximos aparecem aqui.</p>';
+  } catch (err) {
+    if (requestId !== homeRequest) return;
+    $('#home-lembretes-contagem').textContent = 'Indisponível';
+    $('#home-lembretes-lista').innerHTML = '<p class="home-lembretes-vazio">Não foi possível carregar os lembretes.</p>';
+    throw err;
+  }
 }
 $('#btn-home-trans')?.addEventListener('click', () => { abrirModal(null); });
-$$('.home-atalhos button, .home-cartao[data-pagina]').forEach(b => {
-  if (!b.closest('.home-atalhos')) return;
-  b.addEventListener('click', () => $(`.sidebar nav a[data-pagina="${b.dataset.pagina}"]`)?.click());
+$$('.home-atalhos button[data-pagina], .home-cartao[data-pagina], #home-saldo-card').forEach(b => {
+  b.addEventListener('click', e => {
+    e.preventDefault();
+    $(`.sidebar nav a[data-pagina="${b.dataset.pagina}"]`)?.click();
+  });
+});
+$('#home-lembretes-lista').addEventListener('click', event => {
+  const link = event.target.closest('a[data-pagina]');
+  if (!link) return;
+  event.preventDefault();
+  $(`.sidebar nav a[data-pagina="${link.dataset.pagina}"]`)?.click();
 });
 
 /* ===================== DASHBOARD ===================== */
@@ -285,7 +337,10 @@ async function carregarDashboard() {
   const requestId = ++dashboardRequest;
   const { mes, ano } = periodoAtual();
   const qs = new URLSearchParams({ ano }); if (mes) qs.set('mes', mes);
-  const d = await api('/dashboard?' + qs);
+  const [d, previsao] = await Promise.all([
+    api('/dashboard?' + qs),
+    api('/previsao-caixa')
+  ]);
   // rebanho em paralelo; quando chegar, atualiza o card sem redesenhar tudo
   api('/gado').then(g => {
     window._rebanhoCache = g.rebanho.cabecas; window._rebanhoReceita = g.rebanho.vendas_valor;
@@ -324,6 +379,8 @@ async function carregarDashboard() {
       <div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div>
     </div>`;
 
+  renderPrevisaoCaixa(previsao);
+
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
       <small>Pagar · venc. ${fmtData(t.vencimento)}</small></div>
@@ -341,6 +398,67 @@ async function carregarDashboard() {
   grafCategorias(d.despesasPorCategoria);
   grafSaldo(serie);
 }
+
+function renderPrevisaoCaixa(previsao) {
+  const saldoInicial = previsao.saldo_inicial;
+  $('#previsao-caixa-resumo').innerHTML = `
+    <div><span>Saldo registrado até hoje</span><strong>${BRL(previsao.saldo_registrado)}</strong></div>
+    <div><span>Entradas previstas</span><strong class="valor-rec">${BRL(previsao.entradas_previstas)}</strong></div>
+    <div><span>Saídas previstas</span><strong class="valor-des">${BRL(previsao.saidas_previstas)}</strong></div>
+    <div><span>Saldo estimado em 30 dias</span><strong class="${previsao.saldo_projetado < 0 ? 'negativo' : ''}">${BRL(previsao.saldo_projetado)}</strong></div>`;
+
+  const alerta = $('#previsao-caixa-alerta');
+  alerta.classList.toggle('negativo', Boolean(previsao.primeiro_dia_negativo));
+  alerta.textContent = previsao.primeiro_dia_negativo
+    ? previsao.primeiro_dia_negativo === previsao.hoje
+      ? 'Atenção: o saldo registrado já está negativo hoje.'
+      : `Atenção: o saldo projetado pode ficar negativo a partir de ${fmtData(previsao.primeiro_dia_negativo)}.`
+    : 'Nenhum saldo negativo projetado neste período.';
+
+  $('#saldo-inicial-resumo').textContent = saldoInicial.configurado
+    ? `Saldo inicial configurado em ${fmtData(saldoInicial.data_base)}`
+    : 'Configurar saldo inicial';
+  $('#saldo-inicial-valor').value = saldoInicial.configurado ? saldoInicial.valor : '';
+  $('#saldo-inicial-data').value = saldoInicial.data_base || previsao.hoje;
+  $('#btn-saldo-inicial-limpar').disabled = !saldoInicial.configurado;
+
+  $('#previsao-caixa-semanas').innerHTML = previsao.semanas.map(semana => `
+    <div class="previsao-semana">
+      <div class="previsao-semana-periodo"><strong>Semana ${semana.numero}</strong><small>${fmtData(semana.inicio)} a ${fmtData(semana.fim)}</small></div>
+      <div class="previsao-semana-fluxo"><span>Entradas <strong>${BRL(semana.entradas)}</strong></span><span>Saídas <strong>${BRL(semana.saidas)}</strong></span></div>
+      <div class="previsao-semana-saldo ${semana.saldo_acumulado < 0 ? 'negativo' : ''}"><small>Saldo ao final</small><strong>${BRL(semana.saldo_acumulado)}</strong></div>
+    </div>`).join('');
+
+  $('#previsao-caixa-detalhes-titulo').textContent = `Ver lançamentos considerados (${previsao.itens.length})`;
+  $('#previsao-caixa-itens').innerHTML = previsao.itens.length ? previsao.itens.map(item => `
+    <div class="previsao-item">
+      <div><strong>${esc(item.descricao)}</strong><small>${item.sem_vencimento ? 'Sem vencimento · ' : item.atrasado ? 'Atrasado · ' : ''}${fmtData(item.data)} · ${esc(item.origem)}</small></div>
+      <span class="valor-${item.tipo === 'despesa' ? 'des' : 'rec'}">${item.tipo === 'despesa' ? '−' : '+'} ${BRL(item.valor)}</span>
+    </div>`).join('') : '<p>Nenhuma movimentação prevista cadastrada para este período.</p>';
+}
+
+$('#form-saldo-inicial').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/saldo-inicial', {
+      method: 'PUT',
+      body: {
+        valor: Number($('#saldo-inicial-valor').value),
+        data_base: $('#saldo-inicial-data').value
+      }
+    });
+    toast('Saldo inicial salvo.');
+    await carregarDashboard();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('#btn-saldo-inicial-limpar').addEventListener('click', async () => {
+  try {
+    await api('/saldo-inicial', { method: 'DELETE' });
+    toast('A previsão voltou a usar os lançamentos históricos.');
+    await carregarDashboard();
+  } catch (err) { toast(err.message, true); }
+});
 
 function dadosSerie(serie) {
   const mapa = {};
@@ -447,7 +565,12 @@ $('#form-trans').addEventListener('submit', salvarTransacao);
   }));
 
 async function preencherCategorias() {
-  categorias = await api('/planejamento/categorias');
+  const [listaCategorias, projetos] = await Promise.all([
+    api('/planejamento/categorias'),
+    api('/planejamento/projetos')
+  ]);
+  categorias = listaCategorias;
+  preencherSelectProjetos(projetos);
   const porTipo = t => categorias.filter(c => c.tipo === t);
   $('#tr-cat').innerHTML = '<option value="" data-tipo="">Sem categoria</option>' + porTipo('receita').concat(porTipo('despesa')).map(c => `<option value="${c.id}" data-tipo="${c.tipo}">${esc(c.nome)}</option>`).join('');
   $('#filtro-cat-trans').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
@@ -462,6 +585,13 @@ async function preencherCategorias() {
       <button type="button" class="btn btn-perigo" title="Excluir categoria" aria-label="Excluir ${esc(c.nome)}" data-acao="excluirCategoria" data-id="${c.id}">Excluir</button>
     </div>
   </div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
+}
+
+function preencherSelectProjetos(projetos, selecionado = $('#tr-projeto').value) {
+  projetosDisponiveis = projetos;
+  $('#tr-projeto').innerHTML = '<option value="">Não vinculado a projeto</option>' +
+    projetos.map(p => `<option value="${p.id}">${esc(p.titulo)}</option>`).join('');
+  if (projetos.some(p => String(p.id) === String(selecionado))) $('#tr-projeto').value = String(selecionado);
 }
 
 function cancelarEdicaoCategoria() {
@@ -536,7 +666,7 @@ function linhaTrans(t) {
   const rec = t.tipo === 'receita';
   return `<tr>
     <td>${fmtData(t.data)}</td>
-    <td><strong>${esc(t.descricao)}</strong>${t.observacoes ? `<br><small style="color:#6b7d6f">${esc(t.observacoes)}</small>` : ''}</td>
+    <td><strong>${esc(t.descricao)}</strong>${t.projeto_titulo ? `<br><small class="transacao-projeto">Projeto: ${esc(t.projeto_titulo)}</small>` : ''}${t.observacoes ? `<br><small style="color:#6b7d6f">${esc(t.observacoes)}</small>` : ''}</td>
     <td><span class="pill-cat" style="background:${corSegura(t.categoria_cor)}">${esc(t.categoria_nome || '—')}</span></td>
     <td>${esc(t.forma_pagamento)}</td>
     <td><span class="tag ${t.status}">${t.status}</span></td>
@@ -558,15 +688,12 @@ function cartaoTrans(t) {
       <time datetime="${esc(data)}">${fmtData(t.data)}</time>
       <span class="tag ${statusClasse}">${esc(statusLabels[t.status] || t.status || '—')}</span>
     </div>
-    <div class="transacao-card-destaque">
-      <h3>${esc(t.descricao)}</h3>
-      <div class="transacao-card-tipo-valor">
-        <span class="transacao-tipo ${rec ? 'entrada' : 'saida'}">${rec ? 'Entrada' : 'Saída'}</span>
-        <strong class="transacao-card-valor valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</strong>
-      </div>
-    </div>
-    <div class="transacao-card-categoria">
+    <h3>${esc(t.descricao)}</h3>
+    <strong class="transacao-card-valor valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</strong>
+    <div class="transacao-card-marcadores">
+      <span class="transacao-tipo ${rec ? 'entrada' : 'saida'}">${rec ? 'Entrada' : 'Saída'}</span>
       <span class="pill-cat" style="background:${corSegura(t.categoria_cor)}">${esc(t.categoria_nome || '—')}</span>
+      ${t.projeto_titulo ? `<span class="transacao-projeto">Projeto: ${esc(t.projeto_titulo)}</span>` : ''}
     </div>
     <dl class="transacao-card-detalhes">
       <div><dt>Forma de pagamento</dt><dd>${esc(t.forma_pagamento || '—')}</dd></div>
@@ -602,20 +729,31 @@ function abrirModal(id) {
     $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor; aplicarMascaraNumerica($('#tr-valor'));
     $('#tr-data').value = t.data.slice(0, 10); $('#tr-venc').value = t.vencimento ? t.vencimento.slice(0, 10) : '';
     $('#tr-status').value = t.status; $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
+    $('#tr-projeto').value = t.projeto_id || '';
   } else {
     $('#form-trans').reset();
     $('#tr-data').value = new Date().toISOString().slice(0, 10);
+    $('#tr-projeto').value = '';
     sincronizarCategorias();
   }
   $('#modal-trans').showModal();
 }
 window.abrirModal = abrirModal;
+window.registrarCustoProjeto = id => {
+  if (!projetosDisponiveis.some(projeto => String(projeto.id) === String(id))) return toast('Projeto não encontrado.', true);
+  abrirModal(null);
+  $('#tr-tipo').value = 'despesa';
+  sincronizarCategorias();
+  $('#tr-projeto').value = String(id);
+  $('#modal-titulo').textContent = 'Registrar despesa do projeto';
+};
 
 function sincronizarCategorias() {
   const tipo = $('#tr-tipo').value;
   $$('#tr-cat option').forEach(o => o.hidden = !!o.dataset.tipo && o.dataset.tipo !== tipo);
   const visivel = [...$('#tr-cat').options].find(o => o.dataset.tipo === tipo && !o.hidden);
   if (visivel) $('#tr-cat').value = visivel.value;
+  $('#tr-projeto').disabled = tipo !== 'despesa';
 }
 // Confirma que a categoria escolhida existe, é visível e combina com o tipo.
 // Impede o servidor rejeitar o lançamento com "Categoria incompatível com o tipo"
@@ -633,6 +771,7 @@ async function salvarTransacao(e) {
   if (!categoriaValida()) { sincronizarCategorias(); }
   const corpo = {
     tipo: $('#tr-tipo').value, categoria_id: $('#tr-cat').value || null,
+    projeto_id: $('#tr-tipo').value === 'despesa' ? $('#tr-projeto').value || null : null,
     descricao: $('#tr-desc').value, valor: valorBR($('#tr-valor').value),
     data: $('#tr-data').value, vencimento: $('#tr-venc').value || null,
     status: $('#tr-status').value, forma_pagamento: $('#tr-forma').value,
@@ -782,7 +921,7 @@ $('#form-apagar-dados').addEventListener('submit', async e => {
   try {
     const resultado = await api('/dados-financeiros', { method: 'DELETE', body: { confirmacao: $('#confirmacao-apagar').value } });
     modalApagar.close();
-    toast(`Dados apagados: ${resultado.removidos.transacoes} movimentações, ${resultado.removidos.orcamentos} orçamentos, ${resultado.removidos.metas} metas e ${resultado.removidos.despesasProjetadas} despesas previstas.`);
+    toast(`Dados apagados: ${resultado.removidos.transacoes} movimentações, ${resultado.removidos.orcamentos} orçamentos, ${resultado.removidos.metas} metas, ${resultado.removidos.despesasProjetadas} despesas previstas e ${resultado.removidos.projetos} projetos.`);
     await Promise.all([carregarDashboard(), carregarTransacoes(), carregarPlanejamento(), carregarContas(), carregarResultados(), gerarRelatorio(), carregarArmazenamento()]);
   } catch (err) { toast(err.message, true); }
 });
@@ -798,10 +937,11 @@ async function carregarPlanejamento() {
   const { ano, mes } = periodoAtual();
   const mesNum = parseInt(mes);
   if (!mesNum) { $('#lista-orcamentos').innerHTML = '<p>Selecione um mês para consultar os orçamentos.</p>'; }
-  const [orcs, metas, proj] = await Promise.all([
+  const [orcs, metas, proj, projetos] = await Promise.all([
     mesNum ? api(`/planejamento/orcamentos?ano=${ano}&mes=${mesNum}`) : Promise.resolve([]),
-    api('/planejamento/metas'), api('/planejamento/projetadas')
+    api('/planejamento/metas'), api('/planejamento/projetadas'), api('/planejamento/projetos')
   ]);
+  preencherSelectProjetos(projetos);
 
   $('#lista-orcamentos').innerHTML = orcs.length ? orcs.map(o => {
     const p = o.valor_limite ? Math.min(100, (o.gasto / o.valor_limite) * 100) : 0;
@@ -835,7 +975,103 @@ async function carregarPlanejamento() {
       <button title="Transformar em despesa" data-acao="realizarProj" data-id="${p.id}">✅</button>
       <button title="Excluir" data-acao="excluirProj" data-id="${p.id}">🗑️</button></div></div>`).join('')
     : '<p>Nenhuma despesa projetada.</p>';
+
+  const etapaProjeto = $('#etapa-projeto');
+  const projetoSelecionado = etapaProjeto.value;
+  etapaProjeto.innerHTML = projetos.length
+    ? projetos.map(p => `<option value="${p.id}">${esc(p.titulo)}</option>`).join('')
+    : '<option value="">Crie um projeto antes de adicionar etapas</option>';
+  if (projetos.some(p => String(p.id) === projetoSelecionado)) etapaProjeto.value = projetoSelecionado;
+  ['etapa-titulo', 'etapa-custo', 'etapa-prazo'].forEach(id => { $('#' + id).disabled = !projetos.length; });
+  etapaProjeto.disabled = !projetos.length;
+  $('#btn-etapa-projeto').disabled = !projetos.length;
+  $('#lista-projetos').innerHTML = projetos.length ? projetos.map(p => {
+    const total = Number(p.total_etapas) || 0;
+    const concluidas = Number(p.etapas_concluidas) || 0;
+    const progresso = total ? Math.round(concluidas / total * 100) : 0;
+    const orcamento = Number(p.orcamento_estimado) || 0;
+    const realizado = Number(p.gasto_realizado) || 0;
+    const pendente = Number(p.gasto_pendente) || 0;
+    const comprometido = realizado + pendente;
+    const saldoOrcamento = orcamento - comprometido;
+    const percentualCusto = orcamento > 0 ? Math.min(100, comprometido / orcamento * 100) : 0;
+    const acimaOrcamento = orcamento > 0 && comprometido > orcamento;
+    const status = !total ? 'Aguardando etapas' : concluidas === total ? 'Concluído' : concluidas ? 'Em andamento' : 'Não iniciado';
+    const etapas = p.etapas.length ? p.etapas.map(etapa => `
+      <li class="projeto-etapa">
+        <button class="projeto-etapa-status" title="${etapa.concluida ? 'Reabrir etapa' : 'Concluir etapa'}"
+          data-acao="alternarEtapaProjeto" data-id="${etapa.id}" data-concluida="${etapa.concluida}">${etapa.concluida ? '✓' : '○'}</button>
+        <div class="projeto-etapa-info">
+          <strong class="${etapa.concluida ? 'concluida' : ''}">${esc(etapa.titulo)}</strong>
+          <small>${etapa.prazo ? 'Prazo: ' + esc(fmtData(etapa.prazo)) : 'Sem prazo'} · Custo previsto: ${BRL(etapa.custo_estimado)}</small>
+        </div>
+        <button class="projeto-etapa-excluir" title="Excluir etapa" data-acao="excluirEtapaProjeto" data-id="${etapa.id}">🗑️</button>
+      </li>`).join('') : '<li class="projeto-etapas-vazio">Nenhuma etapa cadastrada.</li>';
+    return `<article class="projeto-fazenda-card">
+      <div class="projeto-fazenda-topo">
+        <div><h3>${esc(p.titulo)}</h3><span class="projeto-fazenda-status">${status}</span></div>
+        <button class="btn btn-perigo" data-acao="excluirProjeto" data-id="${p.id}">Excluir projeto</button>
+      </div>
+      ${p.descricao ? `<p class="projeto-fazenda-descricao">${esc(p.descricao)}</p>` : ''}
+      <div class="projeto-fazenda-resumo">
+        <span>Orçamento: <strong>${orcamento ? BRL(orcamento) : 'Não informado'}</strong></span>
+        <span>Realizado: <strong>${BRL(realizado)}</strong></span>
+        <span>Em aberto: <strong>${BRL(pendente)}</strong></span>
+        <span>${orcamento ? 'Disponível após compromissos' : 'Custos previstos nas etapas'}: <strong class="${saldoOrcamento < 0 ? 'negativo' : ''}">${orcamento ? BRL(saldoOrcamento) : BRL(p.custo_etapas)}</strong></span>
+        <span>Prazo: <strong>${p.prazo ? esc(fmtData(p.prazo)) : 'Sem prazo'}</strong></span>
+        <span>Etapas: <strong>${concluidas}/${total}</strong></span>
+        ${orcamento ? `<span>Custos previstos nas etapas: <strong>${BRL(p.custo_etapas)}</strong></span>` : ''}
+      </div>
+      ${orcamento ? `<small class="projeto-custo-legenda">${acimaOrcamento ? '⚠️ Orçamento comprometido ultrapassado' : 'Orçamento comprometido (realizado + em aberto)'}</small>
+        <div class="barra-progresso projeto-fazenda-progresso projeto-orcamento-progresso"><div class="${acimaOrcamento ? 'estourado' : ''}" style="width:${percentualCusto}%"></div></div>` : ''}
+      <button type="button" class="btn btn-primario projeto-registrar-custo" data-acao="registrarCustoProjeto" data-id="${p.id}">Registrar despesa neste projeto</button>
+      <ul class="projeto-etapas">${etapas}</ul>
+    </article>`;
+  }).join('') : '<p class="projeto-fazenda-vazio">Ainda não há projetos. Cadastre um plano para organizar objetivos, custos, prazos e etapas da fazenda.</p>';
 }
+
+$('#form-projeto').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/planejamento/projetos', {
+      method: 'POST', body: {
+        titulo: $('#projeto-titulo').value,
+        descricao: $('#projeto-descricao').value.trim() || undefined,
+        orcamento_estimado: $('#projeto-orcamento').value ? valorBR($('#projeto-orcamento').value) : 0,
+        prazo: $('#projeto-prazo').value || null
+      }
+    });
+    e.target.reset(); toast('Projeto criado!'); await carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('#form-etapa-projeto').addEventListener('submit', async e => {
+  e.preventDefault();
+  const projetoId = $('#etapa-projeto').value;
+  try {
+    await api(`/planejamento/projetos/${projetoId}/etapas`, {
+      method: 'POST', body: {
+        titulo: $('#etapa-titulo').value,
+        custo_estimado: $('#etapa-custo').value ? valorBR($('#etapa-custo').value) : 0,
+        prazo: $('#etapa-prazo').value || null
+      }
+    });
+    e.target.reset(); $('#etapa-projeto').value = projetoId; toast('Etapa adicionada!'); await carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+});
+
+window.alternarEtapaProjeto = async (id, concluida) => {
+  await api('/planejamento/projetos/etapas/' + id, { method: 'PUT', body: { concluida } });
+  await carregarPlanejamento();
+};
+window.excluirEtapaProjeto = async id => {
+  if (!await confirmarAcao('A etapa será removida do projeto.', { titulo: 'Excluir etapa', botao: 'Excluir' })) return;
+  await api('/planejamento/projetos/etapas/' + id, { method: 'DELETE' }); await carregarPlanejamento();
+};
+window.excluirProjeto = async id => {
+  if (!await confirmarAcao('O projeto e todas as suas etapas serão removidos.', { titulo: 'Excluir projeto', botao: 'Excluir' })) return;
+  await api('/planejamento/projetos/' + id, { method: 'DELETE' }); await carregarPlanejamento();
+};
 
 $('#btn-orc-salvar').addEventListener('click', async () => {
   const { ano, mes } = periodoAtual();
@@ -1147,9 +1383,10 @@ const UNIDADES_PLANTIO = { hectares: 'ha', kg: 'kg', sacos: 'sacos', mudas: 'mud
 async function carregarSilagem() {
   const d = await api('/silagem');
   const r = d.resumo;
+  $('#silagem-minimo-kg').value = d.configuracao.estoque_minimo_kg;
   const fmtT = v => `${v.toFixed(2).replace('.', ',')} t`;
   $('#silagem-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${fmtT(r.estoque_t)}</div><div class="detalhe">${r.estoque_kg.toLocaleString('pt-BR')} kg</div></div>
+    <div class="card card-resumo ${r.estoque_baixo ? 'vermelho' : ''}"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${fmtT(r.estoque_t)}</div><div class="detalhe">${r.estoque_kg.toLocaleString('pt-BR')} kg${d.configuracao.alerta_ativo ? ` · mínimo ${r.estoque_minimo_kg.toLocaleString('pt-BR')} kg` : ''}${r.estoque_baixo ? ' · estoque baixo' : ''}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">📦 Sacos em estoque</div><div class="valor">${r.sacos_estoque.toLocaleString('pt-BR')}</div><div class="detalhe">${r.sacos_produzidos.toLocaleString('pt-BR')} produzidos · ${r.sacos_usados.toLocaleString('pt-BR')} usados</div></div>
     <div class="card card-resumo azul"><div class="rotulo">🐄 Total produzido</div><div class="valor">${fmtT(r.produzido_t)}</div><div class="detalhe">Usado: ${fmtT(r.usado_t)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas & custo</div><div class="valor">${fmtT(r.perdido_t)}</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}${r.custo_por_tonelada ? ` · ${BRL(r.custo_por_tonelada)}/t` : ''}</div></div>
@@ -1186,6 +1423,18 @@ function silAtualizarConversao() {
 }
 $('#sil-sacos').addEventListener('input', silAtualizarConversao);
 $('#sil-kg').addEventListener('input', silAtualizarConversao);
+
+$('#form-silagem-minimo').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/silagem/estoque-minimo', {
+      method: 'PUT',
+      body: { estoque_minimo_kg: Number($('#silagem-minimo-kg').value) }
+    });
+    toast('Limite mínimo de silagem salvo.');
+    await carregarSilagem();
+  } catch (err) { toast(err.message, true); }
+});
 
 $('#btn-nova-silagem').addEventListener('click', () => {
   $('#form-silagem').reset();
@@ -1235,6 +1484,218 @@ window.excluirPlantio = async id => {
   try { await api('/silagem/plantios/' + id, { method: 'DELETE' }); toast('Plantio excluído.'); carregarSilagem(); }
   catch (err) { toast(err.message, true); }
 };
+
+/* ===================== MANUTENÇÃO ===================== */
+const TIPOS_EQUIPAMENTO_LABEL = { maquina: 'Máquina', veiculo: 'Veículo', poco: 'Poço', irrigacao: 'Irrigação', outro: 'Outro' };
+const TIPOS_MANUTENCAO_LABEL = { preventiva: 'Preventiva', corretiva: 'Corretiva', inspecao: 'Inspeção', outro: 'Outro' };
+let equipamentosCache = [];
+let manutencoesCache = [];
+
+async function carregarEquipamentos() {
+  const dados = await api('/equipamentos');
+  equipamentosCache = dados.equipamentos || [];
+  manutencoesCache = dados.manutencoes || [];
+  const ativos = equipamentosCache.filter(e => e.ativo);
+  const agendadas = manutencoesCache.filter(m => m.status === 'agendada');
+  const custoTotal = manutencoesCache.filter(m => m.status === 'concluida').reduce((total, m) => total + Number(m.custo || 0), 0);
+  $('#equipamentos-resumo').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">🚜 Equipamentos ativos</div><div class="valor">${ativos.length}</div><div class="detalhe">Máquinas e estruturas cadastradas</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">📅 Serviços pendentes</div><div class="valor">${agendadas.length}</div><div class="detalhe">Agendados por data ou horímetro</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">🧾 Custos registrados</div><div class="valor">${BRL(custoTotal)}</div><div class="detalhe">Histórico de manutenções concluídas</div></div>`;
+
+  const equipamentoSelecionado = $('#man-equipamento').value;
+  $('#man-equipamento').innerHTML = ativos.length
+    ? ativos.map(e => `<option value="${e.id}">${esc(e.nome)}${e.identificacao ? ` · ${esc(e.identificacao)}` : ''}</option>`).join('')
+    : '<option value="">Cadastre um equipamento primeiro</option>';
+  if (ativos.some(e => String(e.id) === equipamentoSelecionado)) $('#man-equipamento').value = equipamentoSelecionado;
+  $('#form-manutencao button[type="submit"]').disabled = !ativos.length;
+
+  $('#lista-equipamentos').innerHTML = equipamentosCache.length ? equipamentosCache.map(e => `
+    <article class="linha-item manutencao-item">
+      <div class="info">
+        <strong>${esc(e.nome)}</strong>
+        <small>${esc(TIPOS_EQUIPAMENTO_LABEL[e.tipo] || e.tipo)}${e.marca_modelo ? ` · ${esc(e.marca_modelo)}` : ''}${e.identificacao ? ` · ${esc(e.identificacao)}` : ''}</small>
+        <small>${e.horimetro_atual == null ? 'Horímetro não informado' : `Horímetro atual: ${Number(e.horimetro_atual).toLocaleString('pt-BR')} h`}${e.observacoes ? ` · ${esc(e.observacoes)}` : ''}</small>
+      </div>
+      <div class="acoes-linha">
+        ${e.ativo ? `<button class="btn" data-acao="editarEquipamento" data-id="${e.id}">Editar</button>
+          <button class="btn" data-acao="atualizarHorimetro" data-id="${e.id}">Atualizar horímetro</button>
+          <button class="btn btn-perigo" data-acao="arquivarEquipamento" data-id="${e.id}">Arquivar</button>` : '<span class="tag cancelado">Arquivado</span>'}
+      </div>
+    </article>`).join('') : '<p class="lista-vazia">Nenhum equipamento cadastrado.</p>';
+
+  $('#lista-manutencoes').innerHTML = manutencoesCache.length ? manutencoesCache.map(m => {
+    const programacao = [
+      m.data_prevista ? `Prevista para ${fmtData(m.data_prevista)}` : '',
+      m.horimetro_previsto == null ? '' : `aos ${Number(m.horimetro_previsto).toLocaleString('pt-BR')} h`
+    ].filter(Boolean).join(' · ');
+    const realizada = m.status === 'concluida'
+      ? `Realizada em ${fmtData(m.data_realizada)} · custo ${BRL(m.custo)}${m.horimetro_real == null ? '' : ` · ${Number(m.horimetro_real).toLocaleString('pt-BR')} h`}`
+      : programacao;
+    return `<article class="linha-item manutencao-item ${m.status === 'concluida' ? 'manutencao-concluida' : ''}">
+      <div class="info">
+        <strong>${esc(m.equipamento_nome)} · ${esc(m.titulo)}</strong>
+        <small>${esc(TIPOS_MANUTENCAO_LABEL[m.tipo] || m.tipo)} · ${m.status === 'concluida' ? 'Concluída' : 'Agendada'}${m.equipamento_ativo ? '' : ' · Equipamento arquivado'}</small>
+        <small>${esc(realizada || 'Sem data ou horímetro definido')}${m.observacoes ? ` · ${esc(m.observacoes)}` : ''}</small>
+      </div>
+      ${m.status === 'agendada' ? `<div class="acoes-linha">
+        <button class="btn btn-primario" data-acao="concluirManutencao" data-id="${m.id}">Concluir</button>
+        ${m.equipamento_ativo ? `<button class="btn btn-perigo" data-acao="excluirManutencao" data-id="${m.id}">Cancelar</button>` : ''}
+      </div>` : ''}
+    </article>`;
+  }).join('') : '<p class="lista-vazia">Nenhuma manutenção registrada. Agende a próxima revisão ou registre um serviço concluído.</p>';
+}
+
+function atualizarCamposStatusManutencao() {
+  const concluida = $('#man-status').value === 'concluida';
+  $('#man-campos-agendamento').hidden = concluida;
+  $('#man-campos-conclusao').hidden = !concluida;
+  $('#man-data-realizada').required = concluida;
+  $('#man-custo').required = concluida;
+  if (concluida && !$('#man-data-realizada').value) $('#man-data-realizada').value = new Date().toISOString().slice(0, 10);
+}
+$('#man-status').addEventListener('change', atualizarCamposStatusManutencao);
+
+function valorDecimalOpcional(seletor) {
+  const valor = $(seletor).value.trim();
+  return valor ? valorBR(valor) : null;
+}
+
+$('#form-equipamento').addEventListener('submit', async e => {
+  e.preventDefault();
+  const formulario = e.currentTarget;
+  const id = formulario.dataset.id;
+  try {
+    await api(id ? `/equipamentos/${id}` : '/equipamentos', {
+      method: id ? 'PUT' : 'POST',
+      body: {
+        nome: $('#equip-nome').value, tipo: $('#equip-tipo').value,
+        marca_modelo: $('#equip-marca').value || null, identificacao: $('#equip-identificacao').value || null,
+        horimetro_atual: valorDecimalOpcional('#equip-horimetro'), observacoes: $('#equip-observacoes').value || null
+      }
+    });
+    formulario.reset();
+    delete formulario.dataset.id;
+    $('#btn-salvar-equipamento').textContent = 'Cadastrar equipamento';
+    $('#btn-cancelar-edicao-equipamento').hidden = true;
+    toast(id ? 'Equipamento atualizado.' : 'Equipamento cadastrado.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('#btn-cancelar-edicao-equipamento').addEventListener('click', () => {
+  $('#form-equipamento').reset();
+  delete $('#form-equipamento').dataset.id;
+  $('#btn-salvar-equipamento').textContent = 'Cadastrar equipamento';
+  $('#btn-cancelar-edicao-equipamento').hidden = true;
+});
+
+$('#form-manutencao').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const concluida = $('#man-status').value === 'concluida';
+    const dados = {
+      equipamento_id: Number($('#man-equipamento').value), titulo: $('#man-titulo').value,
+      tipo: $('#man-tipo').value, status: concluida ? 'concluida' : 'agendada',
+      data_prevista: concluida ? null : $('#man-data-prevista').value || null,
+      horimetro_previsto: concluida ? null : valorDecimalOpcional('#man-horimetro-previsto'),
+      data_realizada: concluida ? $('#man-data-realizada').value : null,
+      custo: concluida ? valorBR($('#man-custo').value) : 0,
+      horimetro_real: concluida ? valorDecimalOpcional('#man-horimetro-real') : null,
+      observacoes: $('#man-observacoes').value || null
+    };
+    await api('/equipamentos/manutencoes', { method: 'POST', body: dados });
+    $('#form-manutencao').reset();
+    atualizarCamposStatusManutencao();
+    toast(concluida ? 'Manutenção registrada no histórico.' : 'Manutenção agendada.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+});
+
+window.editarEquipamento = id => {
+  const equipamento = equipamentosCache.find(e => Number(e.id) === Number(id));
+  if (!equipamento) return toast('Não foi possível localizar este equipamento.', true);
+  const form = $('#form-equipamento');
+  form.dataset.id = String(id);
+  $('#equip-nome').value = equipamento.nome;
+  $('#equip-tipo').value = equipamento.tipo;
+  $('#equip-marca').value = equipamento.marca_modelo || '';
+  $('#equip-identificacao').value = equipamento.identificacao || '';
+  $('#equip-horimetro').value = equipamento.horimetro_atual == null ? '' : String(equipamento.horimetro_atual).replace('.', ',');
+  $('#equip-observacoes').value = equipamento.observacoes || '';
+  $('#btn-salvar-equipamento').textContent = 'Salvar equipamento';
+  $('#btn-cancelar-edicao-equipamento').hidden = false;
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('#equip-nome').focus();
+};
+
+window.atualizarHorimetro = async id => {
+  const equipamento = equipamentosCache.find(e => Number(e.id) === Number(id));
+  if (!equipamento) return toast('Não foi possível localizar este equipamento.', true);
+  const valor = await solicitarValor({
+    titulo: 'Atualizar horímetro',
+    descricao: `Informe a leitura atual de ${equipamento.nome}.`,
+    rotulo: 'Horímetro atual (h)',
+    placeholder: 'Ex.: 2.450,5',
+    formato: 'decimal2'
+  });
+  if (valor === null) return;
+  const leitura = valorBR(valor);
+  try {
+    await api(`/equipamentos/${id}/horimetro`, { method: 'PATCH', body: { horimetro_atual: leitura } });
+    toast('Horímetro atualizado.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+};
+
+window.arquivarEquipamento = async id => {
+  const equipamento = equipamentosCache.find(e => Number(e.id) === Number(id));
+  if (!equipamento || !await confirmarAcao(`Arquivar ${equipamento.nome}? O histórico será preservado, mas novos serviços não poderão ser agendados.`, { titulo: 'Arquivar equipamento', botao: 'Arquivar' })) return;
+  try {
+    await api(`/equipamentos/${id}/arquivar`, { method: 'PATCH', body: {} });
+    toast('Equipamento arquivado. O histórico foi preservado.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+};
+
+window.excluirManutencao = async id => {
+  if (!await confirmarAcao('Somente o agendamento será removido. Serviços concluídos permanecem no histórico.', { titulo: 'Cancelar manutenção', botao: 'Cancelar agendamento' })) return;
+  try {
+    await api(`/equipamentos/manutencoes/${id}`, { method: 'DELETE' });
+    toast('Agendamento cancelado.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+};
+
+window.abrirConclusaoManutencao = id => {
+  const manutencao = manutencoesCache.find(m => Number(m.id) === Number(id));
+  if (!manutencao) return toast('Não foi possível localizar esta manutenção.', true);
+  $('#man-concluir-id').value = String(id);
+  $('#man-concluir-titulo').textContent = `${manutencao.equipamento_nome} · ${manutencao.titulo}`;
+  $('#man-concluir-data').value = new Date().toISOString().slice(0, 10);
+  $('#man-concluir-custo').value = '0,00';
+  $('#man-concluir-horimetro').value = '';
+  $('#modal-concluir-manutencao').showModal();
+};
+
+$('#btn-cancelar-concluir-manutencao').addEventListener('click', () => $('#modal-concluir-manutencao').close());
+$('#form-concluir-manutencao').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('#man-concluir-id').value;
+  try {
+    await api(`/equipamentos/manutencoes/${id}/concluir`, {
+      method: 'PUT',
+      body: {
+        data_realizada: $('#man-concluir-data').value,
+        custo_real: valorBR($('#man-concluir-custo').value),
+        horimetro_real: valorDecimalOpcional('#man-concluir-horimetro')
+      }
+    });
+    $('#modal-concluir-manutencao').close();
+    toast('Manutenção concluída e salva no histórico.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+});
 
 /* ===================== CHECKLIST ===================== */
 async function carregarChecklist() {
@@ -1460,12 +1921,18 @@ document.addEventListener('click', event => {
   const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
     realizarProj: window.realizarProj, excluirProj: window.excluirProj,
+    excluirProjeto: window.excluirProjeto, excluirEtapaProjeto: window.excluirEtapaProjeto,
     editarCategoria: window.editarCategoria, excluirCategoria: window.excluirCategoria };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
     duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
     excluirSilagem: window.excluirSilagem, excluirPlantio: window.excluirPlantio,
-    editarCheck: window.editarCheck, excluirCheck: window.excluirCheck };
+    editarCheck: window.editarCheck, excluirCheck: window.excluirCheck,
+    editarEquipamento: window.editarEquipamento, atualizarHorimetro: window.atualizarHorimetro,
+    arquivarEquipamento: window.arquivarEquipamento, excluirManutencao: window.excluirManutencao,
+    concluirManutencao: window.abrirConclusaoManutencao };
+  if (button.dataset.acao === 'alternarEtapaProjeto')
+    return Promise.resolve(window.alternarEtapaProjeto(Number(button.dataset.id), button.dataset.concluida !== 'true')).catch(e => toast(e.message, true));
   if (button.dataset.acao === 'toggleCheck')
     return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));
   const action = actions[button.dataset.acao] || actions2[button.dataset.acao];

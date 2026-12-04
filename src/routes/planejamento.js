@@ -211,4 +211,90 @@ router.delete('/projetadas/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Planejamento geral da fazenda ----------
+router.get('/projetos', async (req, res) => {
+  const { rows: projetos } = await pool.query(
+    `SELECT p.id, p.titulo, p.descricao, p.orcamento_estimado::float AS orcamento_estimado,
+            p.prazo, p.criado_em, COUNT(e.id)::int AS total_etapas,
+            (COUNT(e.id) FILTER (WHERE e.concluida))::int AS etapas_concluidas,
+            coalesce(sum(e.custo_estimado),0)::float AS custo_etapas,
+            coalesce((SELECT sum(t.valor) FROM transacoes t
+                      WHERE t.projeto_id=p.id AND t.usuario_id=p.usuario_id
+                        AND t.tipo='despesa' AND t.status='pago'),0)::float AS gasto_realizado,
+            coalesce((SELECT sum(t.valor) FROM transacoes t
+                      WHERE t.projeto_id=p.id AND t.usuario_id=p.usuario_id
+                        AND t.tipo='despesa' AND t.status='pendente'),0)::float AS gasto_pendente
+     FROM projetos_fazenda p
+     LEFT JOIN etapas_projeto e ON e.projeto_id=p.id
+     WHERE p.usuario_id=$1
+     GROUP BY p.id
+     ORDER BY p.prazo NULLS LAST, p.id DESC`, [req.usuario.id]);
+  const { rows: etapas } = await pool.query(
+    `SELECT e.id, e.projeto_id, e.titulo, e.custo_estimado::float AS custo_estimado,
+            e.prazo, e.concluida
+     FROM etapas_projeto e JOIN projetos_fazenda p ON p.id=e.projeto_id
+     WHERE p.usuario_id=$1
+     ORDER BY e.prazo NULLS LAST, e.id`, [req.usuario.id]);
+  const porId = new Map(projetos.map(projeto => [projeto.id, { ...projeto, etapas: [] }]));
+  for (const etapa of etapas) porId.get(etapa.projeto_id)?.etapas.push(etapa);
+  res.json([...porId.values()]);
+});
+
+router.post('/projetos', async (req, res) => {
+  const { titulo, descricao, orcamento_estimado, prazo } = req.body || {};
+  const orcamento = orcamento_estimado === undefined ? 0 : orcamento_estimado;
+  if (!v.text(titulo,120) || (descricao != null && !v.text(descricao,200)) ||
+      !v.money(orcamento,true) || (prazo && !v.date(prazo)))
+    return res.status(400).json({ erro: 'Informe um título, orçamento e prazo válidos.' });
+  const { rows } = await pool.query(
+    `INSERT INTO projetos_fazenda (usuario_id,titulo,descricao,orcamento_estimado,prazo)
+     VALUES ($1,$2,$3,$4,$5)
+     RETURNING id,titulo,descricao,orcamento_estimado::float AS orcamento_estimado,prazo,criado_em`,
+    [req.usuario.id, titulo.trim(), descricao?.trim() || null, Number(orcamento), prazo || null]);
+  res.status(201).json({ ...rows[0], total_etapas: 0, etapas_concluidas: 0, custo_etapas: 0, etapas: [] });
+});
+
+router.post('/projetos/:id/etapas', async (req, res) => {
+  const { titulo, custo_estimado, prazo } = req.body || {};
+  const custo = custo_estimado === undefined ? 0 : custo_estimado;
+  if (!v.text(titulo,120) || !v.money(custo,true) || (prazo && !v.date(prazo)))
+    return res.status(400).json({ erro: 'Informe uma etapa, custo e prazo válidos.' });
+  const { rows } = await pool.query(
+    `INSERT INTO etapas_projeto (projeto_id,titulo,custo_estimado,prazo)
+     SELECT p.id,$2,$3,$4 FROM projetos_fazenda p
+     WHERE p.id=$1 AND p.usuario_id=$5
+     RETURNING id,projeto_id,titulo,custo_estimado::float AS custo_estimado,prazo,concluida`,
+    [req.params.id, titulo.trim(), Number(custo), prazo || null, req.usuario.id]);
+  if (!rows[0]) return res.status(404).json({ erro: 'Projeto não encontrado.' });
+  res.status(201).json(rows[0]);
+});
+
+router.put('/projetos/etapas/:id', async (req, res) => {
+  const { concluida } = req.body || {};
+  if (typeof concluida !== 'boolean') return res.status(400).json({ erro: 'Informe o status da etapa.' });
+  const { rows } = await pool.query(
+    `UPDATE etapas_projeto e SET concluida=$1
+     FROM projetos_fazenda p
+     WHERE e.projeto_id=p.id AND e.id=$2 AND p.usuario_id=$3
+     RETURNING e.id,e.projeto_id,e.titulo,e.custo_estimado::float AS custo_estimado,e.prazo,e.concluida`,
+    [concluida, req.params.id, req.usuario.id]);
+  if (!rows[0]) return res.status(404).json({ erro: 'Etapa não encontrada.' });
+  res.json(rows[0]);
+});
+
+router.delete('/projetos/etapas/:id', async (req, res) => {
+  const { rowCount } = await pool.query(
+    `DELETE FROM etapas_projeto e USING projetos_fazenda p
+     WHERE e.projeto_id=p.id AND e.id=$1 AND p.usuario_id=$2`,
+    [req.params.id, req.usuario.id]);
+  if (!rowCount) return res.status(404).json({ erro: 'Etapa não encontrada.' });
+  res.json({ ok: true });
+});
+
+router.delete('/projetos/:id', async (req, res) => {
+  const { rowCount } = await pool.query('DELETE FROM projetos_fazenda WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
+  if (!rowCount) return res.status(404).json({ erro: 'Projeto não encontrado.' });
+  res.json({ ok: true });
+});
+
 module.exports = router;

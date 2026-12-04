@@ -73,6 +73,7 @@
         <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
         <a href="#" data-pagina="gado">🐄 Gado & Rebanho</a>
         <a href="#" data-pagina="silagem">🌾 Silagem</a>
+        <a href="#" data-pagina="equipamentos">🛠️ Manutenção</a>
         <a href="#" data-pagina="checklist">✅ Checklist</a>
         <a href="#" data-pagina="contas">📅 Contas</a>
         <a href="#" data-pagina="resultados">🏆 Resultados</a>
@@ -96,9 +97,9 @@
       <section id="pagina-home" class="pagina ativo">
         <div class="hero-dashboard home-hero">
           <div class="hero-conteudo">
-            <span class="hero-selo"><span class="hero-sinal" aria-hidden="true"></span> FAZENDA ALTO ALEGRE · BEM-VINDO DE VOLTA</span>
+            <span class="hero-selo"><span class="hero-sinal" aria-hidden="true"></span> RESUMO DA FAZENDA</span>
             <h3 id="home-saudacao">Bom dia, produtor.</h3>
-            <p id="home-frase">A fazenda já está organizada para você. Comece o dia conferindo o essencial.</p>
+            <p id="home-frase">Seu resumo de hoje</p>
           </div>
           <div class="hero-paisagem" aria-hidden="true">
             <svg viewBox="0 0 300 150" fill="none">
@@ -111,23 +112,37 @@
           </div>
           <button class="btn btn-destaque" id="btn-home-trans">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Registrar lançamento
+            Novo lançamento
           </button>
         </div>
-        <div class="dashboard-notas">
-          <div><span class="dashboard-contexto">PONTO DE PARTIDA</span><p id="home-resumo-dia">Carregando o resumo do dia…</p></div>
-          <span class="atualizado-em" id="home-atualizado"></span>
-        </div>
+        <button type="button" id="home-saldo-card" class="card home-saldo-card" data-pagina="dashboard">
+          <span class="home-saldo-principal">
+            <span><small>Saldo do período</small><strong id="home-saldo-valor">R$ 0,00</strong></span>
+            <span class="home-saldo-pendente"><small>A pagar</small><strong id="home-saldo-pendente">R$ 0,00</strong></span>
+          </span>
+          <span class="home-saldo-detalhes">
+            <span><small>Receitas</small><strong id="home-saldo-receitas">R$ 0,00</strong></span>
+            <span><small>Despesas</small><strong id="home-saldo-despesas">R$ 0,00</strong></span>
+          </span>
+        </button>
+        <section class="card home-lembretes" aria-labelledby="home-lembretes-titulo">
+          <div class="home-lembretes-cabecalho">
+            <div><small>CONTAS E PRAZOS</small><h3 id="home-lembretes-titulo">Lembretes</h3></div>
+            <span id="home-lembretes-contagem" class="home-lembretes-contagem">Verificando</span>
+          </div>
+          <div id="home-lembretes-lista" class="home-lembretes-lista">
+            <p class="home-lembretes-vazio">Buscando contas e prazos próximos…</p>
+          </div>
+        </section>
         <div class="cards home-cartoes" id="home-cartoes"></div>
+        <div class="home-atualizado"><span id="home-atualizado"></span></div>
         <div class="home-atalhos">
-          <h3>Atalhos rápidos</h3>
+          <h3>Acesso rápido</h3>
           <div class="home-atalhos-grade">
-            <button data-pagina="dashboard">📊 <strong>Dashboard</strong><small>Caixa e pendências</small></button>
-            <button data-pagina="gado">🐄 <strong>Rebanho</strong><small>Entradas e saídas</small></button>
-            <button data-pagina="silagem">🌾 <strong>Silagem</strong><small>Estoque em toneladas</small></button>
-            <button data-pagina="checklist">✅ <strong>Checklist</strong><small>Tarefas do dia</small></button>
-            <button data-pagina="contas">📅 <strong>Contas</strong><small>Vencimentos</small></button>
-            <button data-pagina="relatorios">📈 <strong>Relatórios</strong><small>Desempenho</small></button>
+            <button data-pagina="dashboard"><span aria-hidden="true">📊</span><strong>Dashboard</strong></button>
+            <button data-pagina="gado"><span aria-hidden="true">🐄</span><strong>Rebanho</strong></button>
+            <button data-pagina="silagem"><span aria-hidden="true">🌾</span><strong>Silagem</strong></button>
+            <button data-pagina="checklist"><span aria-hidden="true">✅</span><strong>Checklist</strong></button>
           </div>
         </div>
       </section>
@@ -159,6 +174,36 @@
           <span class="atualizado-em" id="dash-atualizado"></span>
         </div>
         <div class="cards dashboard-kpis" id="cards-resumo"></div>
+        <section class="card dashboard-previsao" id="previsao-caixa">
+          <div class="dashboard-chart-heading">
+            <div><span>PLANEJAMENTO FINANCEIRO</span><h3>Previsão de caixa</h3></div>
+            <small>Próximos 30 dias</small>
+          </div>
+          <div class="previsao-kpis" id="previsao-caixa-resumo"></div>
+          <p class="previsao-alerta" id="previsao-caixa-alerta" role="status"></p>
+          <div class="previsao-semanas" id="previsao-caixa-semanas"></div>
+          <details class="previsao-configuracao">
+            <summary id="saldo-inicial-resumo">Configurar saldo inicial</summary>
+            <p>Informe quanto havia disponível na data escolhida. O sistema soma os lançamentos pagos posteriores; inclua no saldo todos os movimentos da própria data-base.</p>
+            <form id="form-saldo-inicial">
+              <label>Saldo disponível (R$)
+                <input type="number" id="saldo-inicial-valor" step="0.01" required>
+              </label>
+              <label>Data-base
+                <input type="date" id="saldo-inicial-data" required>
+              </label>
+              <div class="previsao-configuracao-acoes">
+                <button type="submit" class="btn btn-primario">Salvar saldo inicial</button>
+                <button type="button" class="btn" id="btn-saldo-inicial-limpar">Usar lançamentos históricos</button>
+              </div>
+            </form>
+          </details>
+          <details class="previsao-detalhes">
+            <summary id="previsao-caixa-detalhes-titulo">Ver lançamentos considerados</summary>
+            <div class="previsao-itens" id="previsao-caixa-itens"></div>
+          </details>
+          <p class="previsao-nota">Estimativa baseada nos lançamentos pagos que entram no saldo do Dashboard (sem vendas de gado), contas pendentes e despesas projetadas. Despesas sem vencimento são consideradas para hoje. Não inclui saldo inicial não registrado; evite lançar a mesma despesa em Contas a pagar e Despesas projetadas.</p>
+        </section>
         <div class="grade-graficos">
           <div class="card grafico-card grafico-principal">
             <div class="dashboard-chart-heading"><div><span>DESEMPENHO FINANCEIRO</span><h3>Receitas e despesas</h3></div><small>Últimos 12 meses</small></div>
@@ -224,7 +269,7 @@
           <div id="armaz-tabelas" class="armaz-tabelas"></div>
         </div>
         <div class="card gerenciamento-dados">
-          <div><strong>Arquivar e limpar seus dados</strong><p>Baixe o Excel geral antes de apagar. A limpeza remove suas movimentações, orçamentos, metas e despesas previstas; seu login e as categorias ficam.</p></div>
+          <div><strong>Arquivar e limpar seus dados</strong><p>Baixe o Excel geral antes de apagar. A limpeza remove suas movimentações, saldo inicial, orçamentos, metas, despesas previstas e projetos da fazenda; seu login e as categorias ficam.</p></div>
           <button class="btn btn-perigo" id="btn-apagar-dados">Apagar meus dados</button>
         </div>
       </section>
@@ -235,6 +280,7 @@
           <button data-aba="orcamentos" class="ativo">Orçamentos</button>
           <button data-aba="metas">Metas</button>
           <button data-aba="projetadas">Despesas projetadas</button>
+          <button data-aba="projetos">Projetos da fazenda</button>
           <button data-aba="categorias">Categorias</button>
         </div>
 
@@ -269,6 +315,31 @@
           <div class="card" id="lista-projetadas"></div>
         </div>
 
+        <div id="aba-projetos" class="aba">
+          <div class="card planejamento-projetos-intro">
+            <h3>Planejamento geral da fazenda</h3>
+            <p>Organize melhorias e investimentos em projetos, com orçamento, prazo e etapas acompanháveis. Exemplo: implantação da irrigação.</p>
+          </div>
+          <form id="form-projeto" class="card barra-acoes form-linha planejamento-projeto-form">
+            <input type="text" id="projeto-titulo" maxlength="120" placeholder="Nome do projeto" aria-label="Nome do projeto" required>
+            <input type="text" id="projeto-descricao" maxlength="200" placeholder="Objetivo ou descrição (opcional)" aria-label="Objetivo ou descrição">
+            <input type="text" id="projeto-orcamento" data-num-format="moeda" inputmode="decimal" placeholder="Orçamento estimado (R$)" aria-label="Orçamento estimado em reais">
+            <input type="date" id="projeto-prazo" aria-label="Prazo do projeto">
+            <button type="submit" class="btn btn-primario">Criar projeto</button>
+          </form>
+          <div id="lista-projetos" class="planejamento-projetos-lista"></div>
+          <div class="card planejamento-etapa-form-card">
+            <h3>Adicionar etapa ao projeto</h3>
+            <form id="form-etapa-projeto" class="barra-acoes form-linha">
+              <select id="etapa-projeto" aria-label="Projeto da etapa"></select>
+              <input type="text" id="etapa-titulo" maxlength="120" placeholder="Nome da etapa" aria-label="Nome da etapa" required>
+              <input type="text" id="etapa-custo" data-num-format="moeda" inputmode="decimal" placeholder="Custo previsto (R$)" aria-label="Custo previsto em reais">
+              <input type="date" id="etapa-prazo" aria-label="Prazo da etapa">
+              <button type="submit" class="btn btn-primario" id="btn-etapa-projeto">Adicionar etapa</button>
+            </form>
+          </div>
+        </div>
+
         <div id="aba-categorias" class="aba">
           <form id="form-categoria" class="barra-acoes form-linha">
             <input type="text" id="categoria-nome" placeholder="Nome da categoria" maxlength="80" required>
@@ -284,6 +355,17 @@
       <!-- SILAGEM -->
       <section id="pagina-silagem" class="pagina">
         <div class="cards" id="silagem-resumo"></div>
+        <div class="card silagem-minimo">
+          <div>
+            <strong>Alerta de estoque mínimo</strong>
+            <p>Defina o limite em quilogramas. Use 0 para desativar o alerta.</p>
+          </div>
+          <form id="form-silagem-minimo">
+            <label for="silagem-minimo-kg">Mínimo (kg)</label>
+            <input type="number" id="silagem-minimo-kg" min="0" max="9999999999.99" step="0.01" required>
+            <button type="submit" class="btn btn-primario">Salvar limite</button>
+          </form>
+        </div>
         <div class="barra-acoes">
           <button class="btn btn-primario" id="btn-nova-silagem">+ Registrar silagem</button>
           <button class="btn btn-dourado" id="btn-novo-plantio">🌱 Registrar plantio</button>
@@ -294,6 +376,74 @@
             <tbody></tbody>
           </table>
         </div>
+      </section>
+
+      <!-- MANUTENÇÃO -->
+      <section id="pagina-equipamentos" class="pagina">
+        <div class="manutencao-intro">
+          <span aria-hidden="true">🛠️</span>
+          <div><strong>Cuide dos equipamentos e da estrutura da fazenda</strong><p>Agende serviços por data ou horímetro e mantenha custos e histórico em um só lugar. Os custos não são lançados automaticamente no financeiro.</p></div>
+        </div>
+        <div class="cards" id="equipamentos-resumo"></div>
+        <div class="grade-manutencao">
+          <section class="card">
+            <h3>🚜 Cadastrar equipamento</h3>
+            <form id="form-equipamento" class="form-manutencao">
+              <label>Nome<input id="equip-nome" maxlength="120" placeholder="Ex.: Trator principal" required></label>
+              <div class="campo-duplo">
+                <label>Tipo
+                  <select id="equip-tipo"><option value="maquina">Máquina</option><option value="veiculo">Veículo</option><option value="poco">Poço</option><option value="irrigacao">Irrigação</option><option value="outro">Outro</option></select>
+                </label>
+                <label>Marca / modelo<input id="equip-marca" maxlength="120" placeholder="Ex.: John Deere 5075E"></label>
+              </div>
+              <div class="campo-duplo">
+                <label>Identificação<input id="equip-identificacao" maxlength="60" placeholder="Placa, patrimônio..."></label>
+                <label>Horímetro atual (h)<input id="equip-horimetro" type="text" data-num-format="decimal2" inputmode="decimal" placeholder="Opcional"></label>
+              </div>
+              <label>Observações<textarea id="equip-observacoes" rows="2" maxlength="5000"></textarea></label>
+              <div class="acoes-form-manutencao">
+                <button type="submit" class="btn btn-primario" id="btn-salvar-equipamento">Cadastrar equipamento</button>
+                <button type="button" class="btn" id="btn-cancelar-edicao-equipamento" hidden>Cancelar edição</button>
+              </div>
+            </form>
+          </section>
+          <section class="card">
+            <h3>📅 Agendar ou registrar manutenção</h3>
+            <form id="form-manutencao" class="form-manutencao">
+              <label>Equipamento<select id="man-equipamento" required></select></label>
+              <div class="campo-duplo">
+                <label>Serviço<input id="man-titulo" maxlength="160" placeholder="Ex.: Troca de óleo" required></label>
+                <label>Tipo
+                  <select id="man-tipo"><option value="preventiva">Preventiva</option><option value="corretiva">Corretiva</option><option value="inspecao">Inspeção</option><option value="outro">Outro</option></select>
+                </label>
+              </div>
+              <label>Situação
+                <select id="man-status"><option value="agendada">Agendar</option><option value="concluida">Registrar como concluída</option></select>
+              </label>
+              <div id="man-campos-agendamento" class="campo-duplo">
+                <label>Data prevista<input id="man-data-prevista" type="date"></label>
+                <label>Horímetro para manutenção (h)<input id="man-horimetro-previsto" type="text" data-num-format="decimal2" inputmode="decimal" placeholder="Opcional"></label>
+              </div>
+              <div id="man-campos-conclusao" class="form-manutencao" hidden>
+                <div class="campo-duplo">
+                  <label>Data realizada<input id="man-data-realizada" type="date"></label>
+                  <label>Custo realizado (R$)<input id="man-custo" type="text" data-num-format="moeda" inputmode="decimal" placeholder="0,00"></label>
+                </div>
+                <label>Horímetro na conclusão (h)<input id="man-horimetro-real" type="text" data-num-format="decimal2" inputmode="decimal" placeholder="Opcional"></label>
+              </div>
+              <label>Observações<textarea id="man-observacoes" rows="2" maxlength="5000"></textarea></label>
+              <button type="submit" class="btn btn-primario">Salvar manutenção</button>
+            </form>
+          </section>
+        </div>
+        <section class="card">
+          <div class="secao-manutencao-titulo"><h3>🚜 Equipamentos cadastrados</h3><span>Atualize o horímetro para receber alertas preventivos.</span></div>
+          <div id="lista-equipamentos" class="lista-manutencao"></div>
+        </section>
+        <section class="card">
+          <div class="secao-manutencao-titulo"><h3>🧾 Manutenções e histórico</h3><span>Custos ficam registrados aqui e não são duplicados no financeiro.</span></div>
+          <div id="lista-manutencoes" class="lista-manutencao"></div>
+        </section>
       </section>
 
       <!-- CHECKLIST -->
@@ -407,6 +557,9 @@
           <select id="tr-cat"></select>
         </label>
       </div>
+      <label>Projeto relacionado (opcional)
+        <select id="tr-projeto"><option value="">Não vinculado a projeto</option></select>
+      </label>
       <label>Descrição<input type="text" id="tr-desc" required maxlength="200"></label>
       <div class="campo-duplo">
         <label>Valor (R$)<input type="text" id="tr-valor" data-num-format="moeda" inputmode="decimal" required></label>
@@ -613,6 +766,23 @@
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-editar-check">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar alteração</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-concluir-manutencao">
+    <form id="form-concluir-manutencao" method="dialog">
+      <h3>Concluir manutenção</h3>
+      <p id="man-concluir-titulo"></p>
+      <input type="hidden" id="man-concluir-id">
+      <div class="campo-duplo">
+        <label>Data realizada<input id="man-concluir-data" type="date" required></label>
+        <label>Custo realizado (R$)<input id="man-concluir-custo" type="text" data-num-format="moeda" inputmode="decimal" value="0,00" required></label>
+      </div>
+      <label>Horímetro atual (h), se disponível<input id="man-concluir-horimetro" type="text" data-num-format="decimal2" inputmode="decimal" placeholder="Opcional"></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-concluir-manutencao">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar no histórico</button>
       </div>
     </form>
   </dialog>

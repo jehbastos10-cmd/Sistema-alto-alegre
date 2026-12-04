@@ -37,13 +37,18 @@ Com PostgreSQL via Docker opcional: `docker compose up -d`. Configure a URL corr
 
 ## Páginas
 
-A aplicação abre na **Home**: boas-vindas personalizada, resumo do dia (saldo e pendências, rebanho, silagem e tarefas do checklist) e atalhos para as demais seções. O Dashboard, Transações, Relatórios, Planejamento, Gado & Rebanho, Silagem, Checklist, Contas a Pagar e Resultados ficam no menu lateral (ou na barra inferior no celular).
+A aplicação abre na **Home**: boas-vindas personalizada, resumo do dia (saldo e pendências, rebanho, silagem e tarefas do checklist) e atalhos para as demais seções. O Dashboard, Transações, Relatórios, Planejamento, Gado & Rebanho, Silagem, Manutenção, Checklist, Contas a Pagar e Resultados ficam no menu lateral (ou na barra inferior no celular).
 
 ## Comportamento financeiro
 
 - Receitas, despesas, saldo, gráficos, relatórios e gasto dos orçamentos usam movimentações **pagas**. Pendências ficam separadas e cancelamentos não compõem o caixa.
+- Vendas de gado ficam no módulo Gado & Rebanho e não entram no saldo nem na série financeira do Dashboard; a Home apresenta o estoque de silagem em quilogramas.
+- O Dashboard projeta o caixa pelos próximos 30 dias, considerando o saldo acumulado ou um saldo inicial configurado, receitas pendentes, contas parceladas em aberto e despesas projetadas. Ao informar o saldo inicial, escolha a data-base e informe um valor que já inclua as movimentações dessa data; movimentações pagas posteriores são somadas. Despesas pendentes sem vencimento são consideradas para hoje. Evite cadastrar a mesma despesa nos dois módulos de pendências.
+- Em Silagem, o limite mínimo configurável em quilogramas gera um lembrete na Home quando o estoque calculado fica abaixo do limite; 0 desativa o alerta.
+- A Home mostra contas não pagas vencidas ou com vencimento nos próximos cinco dias, além de prazos de etapas, projetos e metas ainda abertas.
+- Manutenção permite cadastrar máquinas, veículos, poço e irrigação; agendar serviços por data e/ou horímetro; atualizar a leitura atual; e guardar custos e histórico. A Home alerta para serviços vencidos ou próximos e para horímetros atingidos. O custo é mantido no histórico de manutenção e não gera lançamento financeiro automático, evitando duplicidade. Serviços concluídos não podem ser apagados; equipamentos podem ser arquivados sem perder o histórico.
 - Os filtros de mês/ano controlam dashboard, transações, relatórios e contas. Contas consideram a data de lançamento no filtro e o vencimento para detectar atraso.
-- Planejamento exige um mês para orçamentos; metas e projeções são listas gerais. Resultados apresentam comparação dos dois anos, tomando o ano selecionado como referência.
+- Planejamento inclui orçamentos mensais, metas, despesas projetadas e projetos gerais da fazenda com orçamento, prazo e etapas acompanháveis. Despesas podem ser vinculadas a um projeto para comparar valores pagos e pendentes com o orçamento estimado; custos de etapas são exibidos separadamente. Resultados apresentam comparação dos dois anos, tomando o ano selecionado como referência.
 - O dashboard abre o formulário de lançamento completo e atualiza seus valores após salvar.
 - A conversão de projeção em despesa usa transação e bloqueio de linha, impedindo duplicação em cliques simultâneos.
 - O banco mantém valores `NUMERIC(12,2)` e datas civis sem conversão de fuso. Os totais são apresentados em reais.

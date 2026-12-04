@@ -10,6 +10,13 @@ CREATE TABLE IF NOT EXISTS usuarios (
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS configuracoes_financeiras (
+  usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  saldo_inicial NUMERIC(12,2) NOT NULL,
+  data_base DATE NOT NULL,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS categorias (
   id SERIAL PRIMARY KEY,
   nome VARCHAR(80) NOT NULL,
@@ -72,6 +79,30 @@ CREATE TABLE IF NOT EXISTS despesas_projetadas (
   data_prevista DATE NOT NULL,
   categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
   observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS projetos_fazenda (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  titulo VARCHAR(120) NOT NULL,
+  descricao VARCHAR(500),
+  orcamento_estimado NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (orcamento_estimado >= 0),
+  prazo DATE,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE transacoes
+  ADD COLUMN IF NOT EXISTS projeto_id INTEGER REFERENCES projetos_fazenda(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_trans_projeto_status ON transacoes(projeto_id, status);
+
+CREATE TABLE IF NOT EXISTS etapas_projeto (
+  id SERIAL PRIMARY KEY,
+  projeto_id INTEGER NOT NULL REFERENCES projetos_fazenda(id) ON DELETE CASCADE,
+  titulo VARCHAR(120) NOT NULL,
+  custo_estimado NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (custo_estimado >= 0),
+  prazo DATE,
+  concluida BOOLEAN NOT NULL DEFAULT false,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -159,6 +190,12 @@ CREATE TABLE IF NOT EXISTS silagem (
 );
 CREATE INDEX IF NOT EXISTS idx_silagem_usuario_data ON silagem(usuario_id, data);
 
+CREATE TABLE IF NOT EXISTS configuracoes_silagem (
+  usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  estoque_minimo_kg NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (estoque_minimo_kg >= 0),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS plantios (
   id SERIAL PRIMARY KEY,
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
@@ -172,6 +209,39 @@ CREATE TABLE IF NOT EXISTS plantios (
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_plantios_usuario_data ON plantios(usuario_id, data);
+
+CREATE TABLE IF NOT EXISTS equipamentos (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  nome VARCHAR(120) NOT NULL,
+  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('maquina','veiculo','poco','irrigacao','outro')),
+  marca_modelo VARCHAR(120),
+  identificacao VARCHAR(60),
+  horimetro_atual NUMERIC(12,2) CHECK (horimetro_atual >= 0),
+  observacoes TEXT,
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_equipamentos_usuario_ativo ON equipamentos(usuario_id, ativo);
+
+CREATE TABLE IF NOT EXISTS manutencoes_equipamentos (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  equipamento_id INTEGER NOT NULL REFERENCES equipamentos(id) ON DELETE CASCADE,
+  titulo VARCHAR(160) NOT NULL,
+  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('preventiva','corretiva','inspecao','outro')),
+  data_prevista DATE,
+  horimetro_previsto NUMERIC(12,2) CHECK (horimetro_previsto >= 0),
+  status VARCHAR(12) NOT NULL DEFAULT 'agendada' CHECK (status IN ('agendada','concluida')),
+  data_realizada DATE,
+  custo NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (custo >= 0),
+  horimetro_real NUMERIC(12,2) CHECK (horimetro_real >= 0),
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (status = 'concluida' OR data_prevista IS NOT NULL OR horimetro_previsto IS NOT NULL),
+  CHECK ((status = 'concluida' AND data_realizada IS NOT NULL) OR (status = 'agendada' AND data_realizada IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_manutencoes_usuario_status_data ON manutencoes_equipamentos(usuario_id, status, data_prevista);
 
 CREATE TABLE IF NOT EXISTS checklist (
   id SERIAL PRIMARY KEY,
