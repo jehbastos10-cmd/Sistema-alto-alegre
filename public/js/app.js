@@ -635,6 +635,7 @@ function renderizarPassoTransacao() {
   $('#trans-wizard-titulo').textContent = passo.titulo;
   $('#trans-wizard-descricao').textContent = passo.dica;
   const atual = transWizard[passo.campo] ?? '';
+  const rotulo = passo.campo === 'data' ? 'Data' : passo.campo === 'valor' ? 'Valor (R$)' : passo.campo === 'descricao' ? 'Descrição' : passo.campo === 'vencimento' ? 'Data de vencimento' : passo.campo === 'observacoes' ? 'Observação' : 'Selecione uma opção';
   let controle;
   if (passo.tipo === 'select') {
     controle = `<select id="trans-wizard-resposta" aria-label="${esc(passo.titulo)}" ${passo.opcional ? '' : 'required'}>
@@ -645,10 +646,64 @@ function renderizarPassoTransacao() {
       ${passo.formato ? `data-num-format="${passo.formato}" inputmode="decimal"` : ''}
       ${passo.opcional ? '' : 'required'} placeholder="${esc(passo.placeholder || '')}" value="${esc(atual)}">`;
   }
-  campo.innerHTML = `<label class="trans-wizard-label" for="trans-wizard-resposta">${esc(passo.campo === 'data' ? 'Data' : passo.campo === 'valor' ? 'Valor (R$)' : passo.campo === 'descricao' ? 'Descrição' : passo.campo === 'vencimento' ? 'Data de vencimento' : passo.campo === 'observacoes' ? 'Observação' : 'Selecione uma opção')}${controle}</label>`;
+  campo.innerHTML = passo.campo === 'categoria_id'
+    ? `<div class="trans-wizard-categoria">
+        <label class="trans-wizard-label" for="trans-wizard-resposta">${esc(rotulo)}${controle}</label>
+        <button type="button" class="trans-wizard-add-categoria" id="trans-wizard-add-categoria">＋ Criar categoria</button>
+        <div class="trans-wizard-categoria-form" id="trans-wizard-categoria-form" hidden>
+          <label for="trans-wizard-categoria-nome">Nome da nova categoria
+            <input id="trans-wizard-categoria-nome" type="text" maxlength="80" placeholder="Ex.: Venda de ovos">
+          </label>
+          <label for="trans-wizard-categoria-cor">Cor da categoria
+            <input id="trans-wizard-categoria-cor" type="color" value="#2e7d32">
+          </label>
+          <p id="trans-wizard-categoria-erro" class="trans-wizard-categoria-erro" role="alert" hidden></p>
+          <div class="trans-wizard-categoria-acoes">
+            <button type="button" class="btn" id="trans-wizard-categoria-cancelar">Agora não</button>
+            <button type="button" class="btn btn-primario" id="trans-wizard-categoria-salvar">Adicionar categoria</button>
+          </div>
+        </div>
+      </div>`
+    : `<label class="trans-wizard-label" for="trans-wizard-resposta">${esc(rotulo)}${controle}</label>`;
   const resposta = $('#trans-wizard-resposta');
   resposta.focus();
   if (passo.formato) aplicarMascaraNumerica(resposta);
+  if (passo.campo === 'categoria_id') {
+    const painel = $('#trans-wizard-categoria-form');
+    $('#trans-wizard-add-categoria').addEventListener('click', () => {
+      painel.hidden = false;
+      $('#trans-wizard-categoria-nome').focus();
+    });
+    $('#trans-wizard-categoria-cancelar').addEventListener('click', () => { painel.hidden = true; });
+    $('#trans-wizard-categoria-salvar').addEventListener('click', async event => {
+      const nome = $('#trans-wizard-categoria-nome').value.trim();
+      const erro = $('#trans-wizard-categoria-erro');
+      if (!nome) {
+        erro.textContent = 'Digite um nome para a categoria.';
+        erro.hidden = false;
+        $('#trans-wizard-categoria-nome').focus();
+        return;
+      }
+      const botao = event.currentTarget;
+      botao.disabled = true;
+      erro.hidden = true;
+      try {
+        const categoria = await api('/planejamento/categorias', {
+          method: 'POST',
+          body: { nome, tipo: transWizard.tipo, cor: $('#trans-wizard-categoria-cor').value }
+        });
+        categorias.push(categoria);
+        transWizard.categoria_id = String(categoria.id);
+        renderizarListaCategorias();
+        renderizarPassoTransacao();
+      } catch (err) {
+        erro.textContent = err.message;
+        erro.hidden = false;
+      } finally {
+        botao.disabled = false;
+      }
+    });
+  }
 }
 $('#form-trans-wizard').addEventListener('submit', async event => {
   event.preventDefault();
@@ -708,6 +763,10 @@ async function preencherCategorias() {
   $('#rel-cat').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#proj-cat').innerHTML = '<option value="">Sem categoria</option>' + porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  renderizarListaCategorias();
+}
+
+function renderizarListaCategorias() {
   $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item">
     <span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span>
     <span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span>
