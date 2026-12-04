@@ -68,6 +68,17 @@ h2, h3 { letter-spacing: -.01em; }
 }
 .login-card input:focus { outline: none; border-color: var(--verde); }
 .login-card .dica { font-size: .78rem; color: #6b7d6f; }
+.campo-senha { position: relative; display: block; }
+.campo-senha input { width: 100%; padding-right: 46px; }
+.btn-olho {
+  position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+  width: 32px; height: 32px; display: grid; place-items: center;
+  border: none; background: transparent; cursor: pointer; border-radius: 8px;
+  color: #6b7d6f; transition: background .15s, color .15s;
+}
+.btn-olho:hover { background: #eef3ec; color: var(--verde, #1b4332); }
+.btn-olho:focus-visible { outline: 2px solid var(--verde, #1b4332); outline-offset: 1px; }
+.btn-olho svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .login-card code { background: #eef3ec; padding: 2px 5px; border-radius: 4px; }
 .erro { color: var(--vermelho); font-weight: 600; font-size: .9rem; }
 

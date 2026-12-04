@@ -3,6 +3,23 @@
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+
+// Olho para mostrar/ocultar a senha na tela de login.
+(() => {
+  const botao = $('#alternar-senha'), campo = $('#login-senha');
+  if (!botao || !campo) return;
+  const olho = botao.querySelector('svg');
+  const ABERTO = '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>';
+  const FECHADO = '<path d="M2 12s3.5-6.5 10-6.5c1.7 0 3.2.3 4.6.8L22 12s-3.5 6.5-10 6.5c-1.7 0-3.2-.3-4.6-.8L2 12Z"/><path d="m4 4 16 16"/>';
+  botao.addEventListener('click', () => {
+    const mostrar = campo.type === 'password';
+    campo.type = mostrar ? 'text' : 'password';
+    botao.setAttribute('aria-pressed', String(mostrar));
+    botao.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+    botao.title = mostrar ? 'Ocultar senha' : 'Mostrar senha';
+    olho.innerHTML = mostrar ? ABERTO : FECHADO;
+  });
+})();
 const BRL = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const valorBR = v => {
   const texto = String(v || '').trim().replace(/\s/g, '');
