@@ -179,8 +179,10 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
   });
   await t.test('reinício e seed repetido preservam dados financeiros e sessão',async()=>{
     const before=(await pool.query('SELECT count(*)::int AS n, sum(valor)::text AS total FROM transacoes')).rows[0];
+    await pool.query("UPDATE usuarios SET nome='Administrador' WHERE username=$1", [process.env.SEED_USERNAME]);
     await new Promise(resolve=>server.close(resolve)); server=await start(0); base=`http://127.0.0.1:${server.address().port}`;
     assert.deepEqual((await pool.query('SELECT count(*)::int AS n, sum(valor)::text AS total FROM transacoes')).rows[0],before);
+    assert.equal((await pool.query('SELECT nome FROM usuarios WHERE username=$1', [process.env.SEED_USERNAME])).rows[0].nome,'Jessica');
     assert.equal((await call('/api/transacoes/'+transaction.id)).data.descricao,'Venda editada');
   });
   await t.test('navegador: login, dashboard, lançamento, edição, gráficos e responsividade',{skip:!process.env.TEST_BROWSER},async()=>{
