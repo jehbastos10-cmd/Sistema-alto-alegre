@@ -190,7 +190,7 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   const pag = a.dataset.pagina;
   document.body.dataset.pagina = pag;
   $('#pagina-' + pag).classList.add('ativo');
-  $('#titulo-pagina').textContent = TITULOS[pag];
+  $('#titulo-pagina').textContent = pag === 'home' ? 'Fazenda Alto Alegre' : TITULOS[pag];
   const icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
   $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
@@ -233,12 +233,79 @@ function initPeriodo() {
   const anos = new Set(Array.from({ length: hoje.getFullYear() - 1900 + 6 }, (_, i) => hoje.getFullYear() + 5 - i));
   selAno.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">${a}</option>`).join('');
   selAno.value = String(hoje.getFullYear());
-  selMes.onchange = selAno.onchange = () => { paginaTrans = 1; Object.keys(graficos).forEach(k => { graficos[k]?.destroy(); delete graficos[k]; }); carregarPagina(paginaAtiva()); };
+  atualizarPeriodoHome();
+  selMes.onchange = selAno.onchange = () => {
+    paginaTrans = 1;
+    Object.keys(graficos).forEach(k => { graficos[k]?.destroy(); delete graficos[k]; });
+    atualizarPeriodoHome();
+    const pagina = paginaAtiva();
+    if (pagina === 'home') $('#home-saldo-card').classList.add('home-month-updating');
+    carregarPagina(pagina).finally(() => {
+      if (pagina === 'home') setTimeout(() => $('#home-saldo-card').classList.remove('home-month-updating'), 220);
+    });
+  };
 }
+function atualizarPeriodoHome() {
+  const mes = Number($('#filtro-mes').value);
+  const ano = $('#filtro-ano').value;
+  $('#home-periodo-rotulo').textContent = mes ? `${MESES[mes - 1]} ${ano}` : `Ano ${ano}`;
+}
+function navegarMesHome(delta) {
+  const ano = Number($('#filtro-ano').value);
+  const mesAtual = Number($('#filtro-mes').value) || new Date().getMonth() + 1;
+  const proximo = new Date(ano, mesAtual - 1 + delta, 1);
+  $('#filtro-ano').value = String(proximo.getFullYear());
+  $('#filtro-mes').value = String(proximo.getMonth() + 1);
+  $('#filtro-mes').dispatchEvent(new Event('change', { bubbles: true }));
+}
+$('#home-mes-anterior').addEventListener('click', () => navegarMesHome(-1));
+$('#home-mes-proximo').addEventListener('click', () => navegarMesHome(1));
+$('#home-periodo-abrir').addEventListener('click', event => {
+  const aberto = $('.topo').classList.toggle('periodo-aberto');
+  event.currentTarget.setAttribute('aria-expanded', String(aberto));
+});
+document.addEventListener('click', event => {
+  const topo = $('.topo');
+  if (!topo.classList.contains('periodo-aberto') || topo.contains(event.target)) return;
+  topo.classList.remove('periodo-aberto');
+  $('#home-periodo-abrir').setAttribute('aria-expanded', 'false');
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !$('.topo').classList.contains('periodo-aberto')) return;
+  $('.topo').classList.remove('periodo-aberto');
+  $('#home-periodo-abrir').setAttribute('aria-expanded', 'false');
+  $('#home-periodo-abrir').focus();
+});
 function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'home'; }
 
 /* ===================== HOME ===================== */
 let homeRequest = 0;
+const ICONES_HOME = {
+  gado: '<path d="M3 12V8l3-2h10l4 3v6h-3"/><path d="M7 15h7"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M6 6 4 4m13 2 2-2"/>',
+  silagem: '<path d="M12 21V10"/><path d="M12 14c-5 0-8-3-8-8 5 0 8 3 8 8Zm0 3c0-5 3-8 8-8 0 5-3 8-8 8Z"/>',
+  tarefas: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M8 11l2 2 5-5m-5 9h5"/>',
+  conta: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v6m8-6v6M4 10h16"/>',
+  projeto: '<path d="M4 19V5m0 1h13l-2.5 3L17 12H4"/>',
+  manutencao: '<path d="M14 6a5 5 0 0 0-6 6l-4 4a2 2 0 0 0 3 3l4-4a5 5 0 0 0 6-6l-3 3-3-3 3-3Z"/>',
+  padrao: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'
+};
+function iconHome(nome) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_HOME[nome] || ICONES_HOME.padrao}</svg>`;
+}
+function statCardHome({ icone, rotulo, valor, detalhe, pagina, acao = false }) {
+  return `<a class="card home-cartao" href="#" data-pagina="${pagina}">
+    <span class="home-cartao-topo">
+      <span class="home-cartao-icone">${iconHome(icone)}</span>
+      <small>${esc(rotulo)}</small>
+    </span>
+    <div><strong class="home-stat-value">${esc(valor)}</strong>
+      <span class="home-cartao-apoio${acao ? ' acao' : ''}">${esc(detalhe)}</span>
+    </div>
+  </a>`;
+}
+function skeletonsHome() {
+  return '<div class="card home-stat-skeleton" aria-hidden="true"></div>'.repeat(3);
+}
 async function carregarHome() {
   const requestId = ++homeRequest;
   const agora = new Date();
@@ -247,10 +314,30 @@ async function carregarHome() {
   const nome = (usuario?.nome || usuario?.username || 'produtor').split(' ')[0];
   $('#home-saudacao').textContent = `${saudacao}, ${nome}.`;
   $('#home-frase').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
+  $('#pagina-home').classList.add('home-loading');
+  $('#home-cartoes').setAttribute('aria-busy', 'true');
+  $('#home-cartoes').innerHTML = skeletonsHome();
+  $('#home-lembretes-lista').setAttribute('aria-busy', 'true');
+  $('#home-lembretes-lista').innerHTML = '<span class="home-lembrete-skeleton" aria-hidden="true"></span><span class="home-lembrete-skeleton" aria-hidden="true"></span><span class="home-lembrete-skeleton" aria-hidden="true"></span>';
+  $('#home-lembretes-contagem').hidden = true;
 
-  const [dash, gado, silagem, tarefas] = await Promise.all([
-    api('/dashboard'), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
-  ]);
+  let dash, gado, silagem, tarefas;
+  try {
+    [dash, gado, silagem, tarefas] = await Promise.all([
+      api('/dashboard'), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
+    ]);
+  } catch (err) {
+    if (requestId === homeRequest) {
+      $('#pagina-home').classList.remove('home-loading');
+      $('#home-cartoes').removeAttribute('aria-busy');
+      $('#home-cartoes').innerHTML = '<p class="home-loading-error">Não foi possível carregar os indicadores.</p>';
+      $('#home-lembretes-lista').removeAttribute('aria-busy');
+      $('#home-lembretes-lista').innerHTML = '<p class="home-lembretes-vazio">Não foi possível carregar os lembretes.</p>';
+      $('#home-lembretes-contagem').textContent = 'Indisponível';
+      $('#home-lembretes-contagem').hidden = false;
+    }
+    throw err;
+  }
   if (requestId !== homeRequest) return;
 
   const r = dash.resumo || {};
@@ -265,28 +352,48 @@ async function carregarHome() {
   $('#home-saldo-pendente').textContent = BRL(aPagar);
   $('#home-saldo-receitas').textContent = BRL(r.receitas ?? 0);
   $('#home-saldo-despesas').textContent = BRL(r.despesas ?? 0);
-  const cartao = (icone, rotulo, valor, detalhe, pagina) => `
-    <a class="card home-cartao" href="#" ${pagina ? `data-pagina="${pagina}"` : ''}>
-      <span class="home-cartao-icone" aria-hidden="true">${icone}</span>
-      <div><small>${esc(rotulo)}</small><strong>${valor}</strong><span>${esc(detalhe)}</span></div>
-    </a>`;
+  const receitas = Math.max(0, Number(r.receitas) || 0);
+  const despesas = Math.max(0, Number(r.despesas) || 0);
+  const totalMovimentado = receitas + despesas;
+  const proporcaoReceitas = totalMovimentado ? receitas / totalMovimentado * 100 : 50;
+  $('#home-proporcao-receitas').style.width = `${proporcaoReceitas}%`;
+  $('#home-proporcao-despesas').style.width = `${100 - proporcaoReceitas}%`;
+  $('#home-proporcao').setAttribute('aria-label', `Receitas ${BRL(receitas)}; despesas ${BRL(despesas)}`);
   $('#home-cartoes').innerHTML = [
-    cartao('🐄', 'Rebanho', `${Number(rebanho).toLocaleString('pt-BR')} ${Number(rebanho) === 1 ? 'cabeça' : 'cabeças'}`, locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local', 'gado'),
-    cartao('🌾', 'Silagem', `${siloKg.toLocaleString('pt-BR')} kg`, 'Em estoque', 'silagem'),
-    cartao('✅', 'Tarefas', `${tarefasAbertas} abertas`, tarefasAbertas ? 'Ver checklist' : 'Tudo em dia', 'checklist')
+    statCardHome({
+      icone: 'gado', rotulo: 'Rebanho',
+      valor: `${Number(rebanho).toLocaleString('pt-BR')} ${Number(rebanho) === 1 ? 'cabeça' : 'cabeças'}`,
+      detalhe: Number(rebanho) === 0 ? 'Cadastrar rebanho →' : locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local',
+      pagina: 'gado', acao: Number(rebanho) === 0
+    }),
+    statCardHome({
+      icone: 'silagem', rotulo: 'Silagem', valor: `${siloKg.toLocaleString('pt-BR')} kg`,
+      detalhe: siloKg === 0 ? 'Cadastrar silagem →' : 'Em estoque',
+      pagina: 'silagem', acao: siloKg === 0
+    }),
+    statCardHome({
+      icone: 'tarefas', rotulo: 'Tarefas', valor: `${tarefasAbertas} abertas`,
+      detalhe: tarefasAbertas ? 'Ver checklist →' : 'Tudo em dia · Ver checklist →',
+      pagina: 'checklist', acao: tarefasAbertas === 0
+    })
   ].join('');
-  $('#home-atualizado').textContent = 'Atualizado às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('#home-cartoes').removeAttribute('aria-busy');
+  $('#pagina-home').classList.remove('home-loading');
+  $('#home-atualizado').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   try {
     const resposta = await api('/lembretes');
     if (requestId !== homeRequest) return;
     const lembretes = resposta.lembretes || [];
     const total = Number(resposta.total) || 0;
-    $('#home-lembretes-contagem').textContent = total
+    const contagem = $('#home-lembretes-contagem');
+    contagem.hidden = total === 0;
+    contagem.textContent = total
       ? `${total > lembretes.length ? `${lembretes.length} de ` : ''}${total} ${total === 1 ? 'lembrete' : 'lembretes'}`
       : 'Tudo em dia';
+    $('#home-lembretes-lista').setAttribute('aria-busy', 'false');
     $('#home-lembretes-lista').innerHTML = lembretes.length ? `
-      <div class="home-lembretes-itens">${lembretes.map(lembrete => {
+      <div class="home-lembretes-itens" id="home-lembretes-itens">${lembretes.map(lembrete => {
         const estoqueSilagem = lembrete.tipo === 'silagem';
         const manutencao = lembrete.tipo === 'manutencao';
         const dias = Number(lembrete.dias_restantes);
@@ -301,7 +408,9 @@ async function carregarHome() {
         const detalhes = estoqueSilagem
           ? `Estoque: ${Number(lembrete.estoque_kg).toLocaleString('pt-BR')} kg · mínimo: ${Number(lembrete.estoque_minimo_kg).toLocaleString('pt-BR')} kg`
           : `${tipo} · ${fmtData(lembrete.vencimento)}${manutencao && lembrete.horimetro_previsto != null ? ` · ${Number(lembrete.horimetro_previsto).toLocaleString('pt-BR')} h` : ''}${!manutencao && lembrete.valor != null ? ` · ${BRL(lembrete.valor)}` : ''}`;
+        const icone = estoqueSilagem ? 'silagem' : manutencao ? 'manutencao' : financeiro ? 'conta' : 'projeto';
         return `<a class="home-lembrete-item" href="#" data-pagina="${esc(lembrete.pagina)}">
+          <span class="home-lembrete-icone">${iconHome(icone)}</span>
           <span class="home-lembrete-conteudo">
             <strong>${esc(lembrete.titulo)}</strong>
             <small>${esc(detalhes)}</small>
@@ -309,28 +418,84 @@ async function carregarHome() {
           <span class="home-lembrete-status ${prioridade}">${esc(status)}</span>
         </a>`;
       }).join('')}</div>
-      ${total > lembretes.length ? '<p class="home-lembretes-mais">Abra Contas, Planejamento ou Manutenção para ver os demais prazos.</p>' : ''}`
-      : '<p class="home-lembretes-vazio">Tudo em dia. Contas e prazos próximos aparecem aqui.</p>';
+      ${lembretes.length > 3 ? `<button type="button" class="home-lembretes-ver-todos" id="home-lembretes-ver-todos" data-total="${total}" aria-expanded="false">Ver todos (${total})</button>` : ''}
+      ${total > lembretes.length ? `<p class="home-lembretes-mais" id="home-lembretes-mais" hidden>Exibindo os ${lembretes.length} lembretes mais próximos.</p>` : ''}`
+      : '<p class="home-lembretes-vazio"><span class="home-vazio-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><strong>Tudo em dia</strong></p>';
   } catch (err) {
     if (requestId !== homeRequest) return;
+    $('#home-lembretes-lista').setAttribute('aria-busy', 'false');
     $('#home-lembretes-contagem').textContent = 'Indisponível';
+    $('#home-lembretes-contagem').hidden = false;
     $('#home-lembretes-lista').innerHTML = '<p class="home-lembretes-vazio">Não foi possível carregar os lembretes.</p>';
     throw err;
   }
 }
 $('#btn-home-trans')?.addEventListener('click', () => { abrirModal(null); });
-$$('.home-atalhos button[data-pagina], .home-cartao[data-pagina], #home-saldo-card').forEach(b => {
-  b.addEventListener('click', e => {
-    e.preventDefault();
-    $(`.sidebar nav a[data-pagina="${b.dataset.pagina}"]`)?.click();
-  });
+function navegarDaHome(pagina) {
+  $(`.sidebar nav a[data-pagina="${pagina}"]`)?.click();
+}
+$('#home-cartoes').addEventListener('click', event => {
+  const cartao = event.target.closest('a[data-pagina]');
+  if (!cartao) return;
+  event.preventDefault();
+  navegarDaHome(cartao.dataset.pagina);
+});
+$('#home-saldo-card').addEventListener('click', event => {
+  event.preventDefault();
+  navegarDaHome(event.currentTarget.dataset.pagina);
 });
 $('#home-lembretes-lista').addEventListener('click', event => {
+  const verTodos = event.target.closest('#home-lembretes-ver-todos');
+  if (verTodos) {
+    const itens = $('#home-lembretes-itens');
+    const expandido = verTodos.getAttribute('aria-expanded') === 'true';
+    itens.classList.toggle('expandido', !expandido);
+    verTodos.setAttribute('aria-expanded', String(!expandido));
+    verTodos.textContent = expandido ? `Ver todos (${verTodos.dataset.total})` : 'Mostrar menos';
+    const nota = $('#home-lembretes-mais');
+    if (nota) nota.hidden = expandido;
+    return;
+  }
   const link = event.target.closest('a[data-pagina]');
   if (!link) return;
   event.preventDefault();
-  $(`.sidebar nav a[data-pagina="${link.dataset.pagina}"]`)?.click();
+  navegarDaHome(link.dataset.pagina);
 });
+let homeToqueY = null;
+let homeAtualizandoPorGesto = false;
+$('#pagina-home').addEventListener('touchstart', event => {
+  if (paginaAtiva() !== 'home' || window.scrollY > 0 || event.touches.length !== 1) return;
+  if (event.target.closest('button, a, input, select, textarea')) return;
+  homeToqueY = event.touches[0].clientY;
+}, { passive: true });
+$('#pagina-home').addEventListener('touchmove', event => {
+  if (homeToqueY === null || homeAtualizandoPorGesto) return;
+  const distancia = event.touches[0].clientY - homeToqueY;
+  if (distancia > 35) {
+    $('#home-refresh-indicator').hidden = false;
+    $('#home-refresh-indicator').textContent = distancia > 75 ? 'Solte para atualizar' : 'Puxe para atualizar';
+  }
+}, { passive: true });
+$('#pagina-home').addEventListener('touchend', event => {
+  if (homeToqueY === null) return;
+  const distancia = event.changedTouches[0].clientY - homeToqueY;
+  homeToqueY = null;
+  if (distancia < 75 || homeAtualizandoPorGesto) {
+    $('#home-refresh-indicator').hidden = true;
+    return;
+  }
+  homeAtualizandoPorGesto = true;
+  $('#home-refresh-indicator').hidden = false;
+  $('#home-refresh-indicator').textContent = 'Atualizando…';
+  carregarPagina('home').finally(() => {
+    homeAtualizandoPorGesto = false;
+    $('#home-refresh-indicator').hidden = true;
+  });
+}, { passive: true });
+$('#pagina-home').addEventListener('touchcancel', () => {
+  homeToqueY = null;
+  $('#home-refresh-indicator').hidden = true;
+}, { passive: true });
 
 /* ===================== DASHBOARD ===================== */
 async function carregarDashboard() {
@@ -2033,7 +2198,7 @@ async function iniciarApp() {
   $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);
   initPeriodo();
   const pag = paginaAtiva();
-  $('#titulo-pagina').textContent = TITULOS[pag];
+  $('#titulo-pagina').textContent = pag === 'home' ? 'Fazenda Alto Alegre' : TITULOS[pag];
   $('#titulo-pagina').dataset.icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag] || '';
   await preencherCategorias();
   await carregarPagina(pag);
