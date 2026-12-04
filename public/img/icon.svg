@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e3a2a"/>
+      <stop offset="1" stop-color="#1b4332"/>
+    </linearGradient>
+    <linearGradient id="sol" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd75e"/>
+      <stop offset="1" stop-color="#f2b705"/>
+    </linearGradient>
+    <linearGradient id="campo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2d6a4f"/>
+      <stop offset="1" stop-color="#1e4a35"/>
+    </linearGradient>
+    <linearGradient id="cabeza" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdf6e9"/>
+      <stop offset="1" stop-color="#e8dcc4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- fundo -->
+  <rect width="512" height="512" rx="112" fill="url(#ceu)"/>
+
+  <!-- sol -->
+  <circle cx="376" cy="128" r="58" fill="url(#sol)"/>
+
+  <!-- campo -->
+  <path d="M0 400c120-40 240-40 512-10v122H0Z" fill="url(#campo)"/>
+  <g stroke="#0e3a2a" stroke-opacity=".35" stroke-width="10" stroke-linecap="round" fill="none">
+    <path d="M40 512c60-50 90-78 120-96"/>
+    <path d="M170 512c50-44 76-64 104-78"/>
+    <path d="M310 512c40-40 62-54 92-66"/>
+    <path d="M440 512c26-30 40-42 62-52"/>
+  </g>
+
+  <!-- touro -->
+  <g>
+    <!-- chifres -->
+    <path d="M120 176C96 128 60 116 38 128c-8 44 26 84 74 96 12-20 20-34 8-48Z" fill="#e8dcc4"/>
+    <path d="M392 176c24-48 60-60 82-48 8 44-26 84-74 96-12-20-20-34-8-48Z" fill="#e8dcc4"/>
+    <!-- orelhas -->
+    <ellipse cx="118" cy="230" rx="40" ry="26" transform="rotate(-25 118 230)" fill="#d9c9a8"/>
+    <ellipse cx="394" cy="230" rx="40" ry="26" transform="rotate(25 394 230)" fill="#d9c9a8"/>
+    <!-- cabeça -->
+    <path d="M158 168c0-40 44-62 98-62s98 22 98 62c0 26-8 44-22 60 8 60-16 150-76 150s-84-90-76-150c-14-16-22-34-22-60Z" fill="url(#cabeza)"/>
+    <!-- topete -->
+    <path d="M196 128c20-18 100-18 120 0-18-10-102-10-120 0Z" fill="#3b2f24" opacity=".85"/>
+    <!-- olhos -->
+    <ellipse cx="208" cy="242" rx="16" ry="20" fill="#2b211a"/>
+    <ellipse cx="304" cy="242" rx="16" ry="20" fill="#2b211a"/>
+    <circle cx="213" cy="235" r="5" fill="#fdf6e9"/>
+    <circle cx="309" cy="235" r="5" fill="#fdf6e9"/>
+    <!-- focinho -->
+    <path d="M186 306c0-20 32-32 70-32s70 12 70 32-32 46-70 46-70-26-70-46Z" fill="#d4a373"/>
+    <ellipse cx="222" cy="308" rx="11" ry="14" fill="#2b211a"/>
+    <ellipse cx="290" cy="308" rx="11" ry="14" fill="#2b211a"/>
+    <path d="M226 340c18 12 42 12 60 0" fill="none" stroke="#2b211a" stroke-opacity=".55" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <!-- brilho -->
+  <rect width="512" height="512" rx="112" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="8"/>
+</svg>
