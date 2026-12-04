@@ -292,15 +292,17 @@ const ICONES_HOME = {
 function iconHome(nome) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_HOME[nome] || ICONES_HOME.padrao}</svg>`;
 }
-function statCardHome({ icone, rotulo, valor, detalhe, pagina, acao = false }) {
-  return `<a class="card home-cartao" href="#" data-pagina="${pagina}">
+function statCardHome({ icone, rotulo, valor, unidade, detalhe, pagina, acao = false }) {
+  return `<a class="card home-cartao home-cartao--${icone}" href="#" data-pagina="${pagina}">
     <span class="home-cartao-topo">
       <span class="home-cartao-icone">${iconHome(icone)}</span>
-      <small>${esc(rotulo)}</small>
+      <svg class="home-cartao-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
     </span>
-    <div><strong class="home-stat-value">${esc(valor)}</strong>
-      <span class="home-cartao-apoio${acao ? ' acao' : ''}">${esc(detalhe)}</span>
-    </div>
+    <span class="home-cartao-conteudo">
+      <small>${esc(rotulo)}</small>
+      <span class="home-cartao-valor"><strong class="home-stat-value">${esc(valor)}</strong><span class="home-cartao-unidade">${esc(unidade)}</span></span>
+      <span class="home-cartao-apoio${acao ? ' acao' : ''}">${esc(detalhe)}${acao ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>' : ''}</span>
+    </span>
   </a>`;
 }
 function skeletonsHome() {
@@ -362,18 +364,19 @@ async function carregarHome() {
   $('#home-cartoes').innerHTML = [
     statCardHome({
       icone: 'gado', rotulo: 'Rebanho',
-      valor: `${Number(rebanho).toLocaleString('pt-BR')} ${Number(rebanho) === 1 ? 'cabeça' : 'cabeças'}`,
-      detalhe: Number(rebanho) === 0 ? 'Cadastrar rebanho →' : locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local',
+      valor: Number(rebanho).toLocaleString('pt-BR'),
+      unidade: Number(rebanho) === 1 ? 'cabeça' : 'cabeças',
+      detalhe: Number(rebanho) === 0 ? 'Cadastrar rebanho' : locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local',
       pagina: 'gado', acao: Number(rebanho) === 0
     }),
     statCardHome({
-      icone: 'silagem', rotulo: 'Silagem', valor: `${siloKg.toLocaleString('pt-BR')} kg`,
-      detalhe: siloKg === 0 ? 'Cadastrar silagem →' : 'Em estoque',
+      icone: 'silagem', rotulo: 'Silagem', valor: siloKg.toLocaleString('pt-BR'), unidade: 'kg',
+      detalhe: siloKg === 0 ? 'Registrar silagem' : 'Em estoque',
       pagina: 'silagem', acao: siloKg === 0
     }),
     statCardHome({
-      icone: 'tarefas', rotulo: 'Tarefas', valor: `${tarefasAbertas} abertas`,
-      detalhe: tarefasAbertas ? 'Ver checklist →' : 'Tudo em dia · Ver checklist →',
+      icone: 'tarefas', rotulo: 'Tarefas', valor: String(tarefasAbertas), unidade: 'abertas',
+      detalhe: tarefasAbertas ? 'Ver checklist' : 'Criar tarefa',
       pagina: 'checklist', acao: tarefasAbertas === 0
     })
   ].join('');
