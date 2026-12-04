@@ -49,6 +49,18 @@ router.post('/logout', autenticar, async (req, res, next) => {
 });
 
 // GET /api/auth/me
-router.get('/me', autenticar, (req, res) => res.json({ usuario: req.usuario }));
+router.get('/me', autenticar, async (req, res, next) => {
+  try {
+    const nomeConfigurado = process.env.SEED_NOME?.trim();
+    if (nomeConfigurado) {
+      const { rows: [user] } = await pool.query('SELECT nome FROM usuarios WHERE id=$1', [req.usuario.id]);
+      if (user && user.nome !== nomeConfigurado) {
+        await pool.query('UPDATE usuarios SET nome=$1 WHERE id=$2', [nomeConfigurado, user.id]);
+        req.usuario.nome = nomeConfigurado;
+      }
+    }
+    res.json({ usuario: req.usuario });
+  } catch (e) { next(e); }
+});
 
 module.exports = router;
