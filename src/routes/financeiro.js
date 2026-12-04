@@ -112,15 +112,20 @@ router.get('/dashboard', async (req, res) => {
   try {
     const { ano, mes, de, ate } = periodo(req);
     const uid = req.usuario.id;
-    const base = `WHERE usuario_id=$1 AND status='pago' AND data BETWEEN $2 AND $3`;
 
-    // Saldo do período exclui receitas de venda de gado (categoria "Gado de corte"),
-    // que são acompanhadas no módulo Gado & Rebanho.
+    // Vendas de gado são acompanhadas separadamente no módulo Gado & Rebanho.
     const { rows: tot } = await pool.query(
       `SELECT t.tipo, sum(t.valor)::float AS total
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-         AND (t.tipo <> 'receita' OR c.nome IS DISTINCT FROM 'Gado de corte')
+         AND (t.tipo <> 'receita' OR (
+           c.nome IS DISTINCT FROM 'Gado de corte'
+           AND c.nome IS DISTINCT FROM 'Venda de Gado'
+           AND NOT EXISTS (
+             SELECT 1 FROM mov_gado m
+             WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
+           )
+         ))
        GROUP BY t.tipo`, [uid, de, ate]);
     const receitas = tot.find(r => r.tipo === 'receita')?.total || 0;
     const despesas = tot.find(r => r.tipo === 'despesa')?.total || 0;
@@ -164,7 +169,14 @@ router.get('/dashboard', async (req, res) => {
       `SELECT t.tipo, sum(t.valor)::float AS total FROM transacoes t
        LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-         AND (t.tipo <> 'receita' OR c.nome IS DISTINCT FROM 'Gado de corte')
+        AND (t.tipo <> 'receita' OR (
+          c.nome IS DISTINCT FROM 'Gado de corte'
+          AND c.nome IS DISTINCT FROM 'Venda de Gado'
+          AND NOT EXISTS (
+            SELECT 1 FROM mov_gado m
+            WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
+          )
+        ))
        GROUP BY t.tipo`,
       [uid, fmt(dePrev), fmt(atePrev)]);
     const recPrev = prev.find(r => r.tipo === 'receita')?.total || 0;

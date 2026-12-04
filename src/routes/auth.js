@@ -10,6 +10,11 @@ const { autenticar, JWT_SECRET } = require('../middleware/auth');
 const router = express.Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { erro: 'Muitas tentativas. Tente novamente em 15 minutos.' } });
 
+function nomeUsuarioConfigurado() {
+  const nome = process.env.SEED_NOME?.trim();
+  return (nome && nome.toLowerCase() !== 'administrador' ? nome : 'Jessica').slice(0, 120);
+}
+
 // POST /api/auth/login
 router.post('/login', loginLimiter, async (req, res) => {
   const { username, password } = req.body || {};
@@ -21,8 +26,8 @@ router.post('/login', loginLimiter, async (req, res) => {
       return res.status(401).json({ erro: 'Usuário ou senha inválidos.' });
     }
     // Mantém o nome exibido alinhado com SEED_NOME (corrige registros criados antes dessa variável existir).
-    const nomeConfigurado = process.env.SEED_NOME?.trim();
-    if (nomeConfigurado && nomeConfigurado !== user.nome) {
+    const nomeConfigurado = nomeUsuarioConfigurado();
+    if (nomeConfigurado !== user.nome) {
       await pool.query('UPDATE usuarios SET nome=$1 WHERE id=$2', [nomeConfigurado, user.id]);
       user.nome = nomeConfigurado;
     }
@@ -51,13 +56,11 @@ router.post('/logout', autenticar, async (req, res, next) => {
 // GET /api/auth/me
 router.get('/me', autenticar, async (req, res, next) => {
   try {
-    const nomeConfigurado = process.env.SEED_NOME?.trim();
-    if (nomeConfigurado) {
-      const { rows: [user] } = await pool.query('SELECT nome FROM usuarios WHERE id=$1', [req.usuario.id]);
-      if (user && user.nome !== nomeConfigurado) {
-        await pool.query('UPDATE usuarios SET nome=$1 WHERE id=$2', [nomeConfigurado, user.id]);
-        req.usuario.nome = nomeConfigurado;
-      }
+    const nomeConfigurado = nomeUsuarioConfigurado();
+    const { rows: [user] } = await pool.query('SELECT nome FROM usuarios WHERE id=$1', [req.usuario.id]);
+    if (user && user.nome !== nomeConfigurado) {
+      await pool.query('UPDATE usuarios SET nome=$1 WHERE id=$2', [nomeConfigurado, req.usuario.id]);
+      req.usuario.nome = nomeConfigurado;
     }
     res.json({ usuario: req.usuario });
   } catch (e) { next(e); }

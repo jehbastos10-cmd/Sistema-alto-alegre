@@ -16,7 +16,8 @@ const CATEGORIAS_DESPESA = [
 async function seed() {
   const username = process.env.SEED_USERNAME?.trim();
   const password = process.env.SEED_PASSWORD;
-  const nome = (process.env.SEED_NOME || 'Jessica').trim().slice(0, 120) || 'Jessica';
+  const nomeConfigurado = process.env.SEED_NOME?.trim();
+  const nome = (nomeConfigurado && nomeConfigurado.toLowerCase() !== 'administrador' ? nomeConfigurado : 'Jessica').slice(0, 120);
   if (!username || username.length > 60 || !password || password.length < 12 || password.length > 200 || password === 'altoalegre123') throw new Error('Configure SEED_USERNAME e uma SEED_PASSWORD exclusiva com 12 a 200 caracteres.');
   await init();
   const client = await pool.connect();

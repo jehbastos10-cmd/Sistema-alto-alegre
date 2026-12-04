@@ -13,7 +13,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
   process.env.JWT_SECRET = randomBytes(48).toString('hex');
   process.env.SEED_USERNAME = 'review_admin';
   process.env.SEED_PASSWORD = randomBytes(24).toString('hex');
-  delete process.env.SEED_NOME;
+  process.env.SEED_NOME = 'Administrador';
   process.env.NODE_ENV = 'test';
   const { start } = require('../src/server');
   const { pool } = require('../src/db');
@@ -49,7 +49,6 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.match(r.headers.get('set-cookie'),/HttpOnly/); assert.match(r.headers.get('set-cookie'),/SameSite=Strict/);
     assert.equal(r.data.usuario.nome,'Jessica');
     assert.equal((await call('/api/auth/me')).data.usuario.username,'review_admin');
-    process.env.SEED_NOME = 'Jessica';
     await pool.query("UPDATE usuarios SET nome='Administrador' WHERE username=$1", [process.env.SEED_USERNAME]);
     assert.equal((await call('/api/auth/me')).data.usuario.nome,'Jessica');
     assert.equal((await pool.query('SELECT nome FROM usuarios WHERE username=$1', [process.env.SEED_USERNAME])).rows[0].nome,'Jessica');
@@ -73,12 +72,16 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     await call('/api/transacoes','POST',movement({ valor: 99999,status:'cancelado' }));
     await call('/api/transacoes','POST',movement({ valor: 777,data:'2025-11-04' }));
     await call('/api/transacoes','POST',movement({ valor: 888,data:'2026-12-01' }));
+    const { rows: [categoriaVendaGado] } = await pool.query(
+      "INSERT INTO categorias (nome,tipo,cor) VALUES ('Venda de Gado','receita','#6d4c41') ON CONFLICT (nome,tipo) DO UPDATE SET nome=EXCLUDED.nome RETURNING id");
+    const vendaGado = await call('/api/transacoes','POST',movement({ categoria_id: categoriaVendaGado.id, valor: 5000 }));
+    assert.equal(vendaGado.status,201);
     const r=await call('/api/dashboard?ano=2026&mes=11'); assert.equal(r.status,200);
     assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.resumo.despesas,200.05); assert.ok(Math.abs(r.data.resumo.saldo-800.05)<1e-9);
     assert.equal(r.data.resumo.aPagar,50.1); assert.equal(r.data.resumo.aReceber,undefined); assert.equal(r.data.resumo.pendentesQtd,1);
     assert.ok(r.data.serie12.every(s=>s.mes>='2025-12'&&s.mes<='2026-11'));
     assert.equal(r.data.despesasPorCategoria[0].total,200.05);
-    const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,5);
+    const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,6);
     assert.equal((await call('/api/transacoes?porPagina=-1')).data.porPagina,1);
     assert.equal((await call('/api/dashboard?mes=13')).status,400);
     assert.equal((await call('/api/transacoes?de=2026-02-30')).status,400);

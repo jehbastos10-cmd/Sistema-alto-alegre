@@ -626,7 +626,8 @@ dialog h3 { border-bottom-color: #e8ede5; }
 .hero-selo { color: #e6c978; font-size: .68rem; font-weight: 750; letter-spacing: .15em; }
 .hero-conteudo h3 { margin: 8px 0 5px; color: #fff; font-size: clamp(1.35rem, 2.5vw, 1.8rem); letter-spacing: -.025em; }
 .hero-conteudo p { color: #d4e1d8; font-size: .92rem; }
-.btn-destaque { position: relative; z-index: 1; flex: 0 0 auto; padding: 9px 14px; font-size: .85rem; color: #332a17; background: #e7c66e; box-shadow: 0 6px 16px rgba(9,30,19,.18); }
+.btn-destaque { display: inline-flex; align-items: center; justify-content: center; gap: 8px; position: relative; z-index: 1; flex: 0 0 auto; padding: 9px 14px; font-size: .85rem; color: #332a17; background: #e7c66e; box-shadow: 0 6px 16px rgba(9,30,19,.18); }
+.btn-destaque svg { flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .btn-destaque:hover { background: #f0d58c; }
 .dashboard-notas { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: #758279; font-size: .8rem; }
 .dashboard-notas .atualizado-em { margin: 0; white-space: nowrap; }
@@ -1298,5 +1299,5 @@ dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px;
 /* Botão do hero compacto no mobile (Home e Dashboard) */
 @media (max-width: 860px) {
   .hero-dashboard .btn-destaque { padding: 10px 16px; font-size: .9rem; gap: 6px; }
-  .hero-dashboard .btn-destaque svg { width: 16px; height: 16px; }
+  .home-hero .btn-destaque { min-height: 38px; padding: 8px 12px; }
 }
