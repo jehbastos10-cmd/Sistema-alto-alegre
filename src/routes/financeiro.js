@@ -117,11 +117,11 @@ router.get('/dashboard', async (req, res) => {
     // Saldo do período exclui receitas de venda de gado (categoria "Gado de corte"),
     // que são acompanhadas no módulo Gado & Rebanho.
     const { rows: tot } = await pool.query(
-      `SELECT tipo, sum(valor)::float AS total
+      `SELECT t.tipo, sum(t.valor)::float AS total
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-         AND NOT (t.tipo='receita' AND c.nome='Gado de corte')
-       GROUP BY tipo`, [uid, de, ate]);
+         AND (t.tipo <> 'receita' OR c.nome IS DISTINCT FROM 'Gado de corte')
+       GROUP BY t.tipo`, [uid, de, ate]);
     const receitas = tot.find(r => r.tipo === 'receita')?.total || 0;
     const despesas = tot.find(r => r.tipo === 'despesa')?.total || 0;
 
@@ -161,11 +161,11 @@ router.get('/dashboard', async (req, res) => {
     const atePrev = mes ? new Date(Date.UTC(ano, mes - 1, 0)) : new Date(Date.UTC(ano - 1, 11, 31));
     const fmt = d => d.toISOString().slice(0, 10);
     const { rows: prev } = await pool.query(
-      `SELECT tipo, sum(valor)::float AS total FROM transacoes t
+      `SELECT t.tipo, sum(t.valor)::float AS total FROM transacoes t
        LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-         AND NOT (t.tipo='receita' AND c.nome='Gado de corte')
-       GROUP BY tipo`,
+         AND (t.tipo <> 'receita' OR c.nome IS DISTINCT FROM 'Gado de corte')
+       GROUP BY t.tipo`,
       [uid, fmt(dePrev), fmt(atePrev)]);
     const recPrev = prev.find(r => r.tipo === 'receita')?.total || 0;
     const desPrev = prev.find(r => r.tipo === 'despesa')?.total || 0;

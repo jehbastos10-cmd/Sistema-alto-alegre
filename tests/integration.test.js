@@ -13,6 +13,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
   process.env.JWT_SECRET = randomBytes(48).toString('hex');
   process.env.SEED_USERNAME = 'review_admin';
   process.env.SEED_PASSWORD = randomBytes(24).toString('hex');
+  delete process.env.SEED_NOME;
   process.env.NODE_ENV = 'test';
   const { start } = require('../src/server');
   const { pool } = require('../src/db');
@@ -46,7 +47,12 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     const r = await call('/api/auth/login','POST',{ username: process.env.SEED_USERNAME,password: process.env.SEED_PASSWORD });
     assert.equal(r.status,200); token=r.data.token; cookie=r.headers.get('set-cookie').split(';')[0];
     assert.match(r.headers.get('set-cookie'),/HttpOnly/); assert.match(r.headers.get('set-cookie'),/SameSite=Strict/);
+    assert.equal(r.data.usuario.nome,'Jessica');
     assert.equal((await call('/api/auth/me')).data.usuario.username,'review_admin');
+    process.env.SEED_NOME = 'Jessica';
+    await pool.query("UPDATE usuarios SET nome='Administrador' WHERE username=$1", [process.env.SEED_USERNAME]);
+    assert.equal((await call('/api/auth/me')).data.usuario.nome,'Jessica');
+    assert.equal((await pool.query('SELECT nome FROM usuarios WHERE username=$1', [process.env.SEED_USERNAME])).rows[0].nome,'Jessica');
     const cookieRes=await fetch(base+'/api/auth/me',{headers:{cookie}}); assert.equal(cookieRes.status,200);
     assert.equal((await call('/api/auth/me','GET',undefined,'invalido')).status,401);
   });
