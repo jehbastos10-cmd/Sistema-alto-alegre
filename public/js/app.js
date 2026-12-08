@@ -229,29 +229,32 @@ async function criarFotoPerfil(arquivo) {
   if (!tiposPermitidos.includes(arquivo.type)) throw new Error('Use uma imagem JPG, PNG ou WebP.');
   if (arquivo.size > 5 * 1024 * 1024) throw new Error('A foto deve ter no máximo 5 MB.');
 
-  const url = URL.createObjectURL(arquivo);
-  try {
-    const imagem = new Image();
-    await new Promise((resolve, reject) => {
-      imagem.onload = resolve;
-      imagem.onerror = () => reject(new Error('Não foi possível abrir essa imagem.'));
-      imagem.src = url;
-    });
-    if (!imagem.naturalWidth || !imagem.naturalHeight || imagem.naturalWidth * imagem.naturalHeight > 25000000) {
-      throw new Error('A resolução da imagem é muito grande.');
-    }
+  const dados = await new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onerror = () => reject(new Error('Não foi possível ler o arquivo da imagem.'));
+    leitor.onload = () => resolve(leitor.result);
+    leitor.readAsDataURL(arquivo);
+  });
+  if (typeof dados !== 'string') throw new Error('Não foi possível ler o arquivo da imagem.');
 
-    const escala = Math.min(1, 320 / Math.max(imagem.naturalWidth, imagem.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(imagem.naturalWidth * escala));
-    canvas.height = Math.max(1, Math.round(imagem.naturalHeight * escala));
-    const contexto = canvas.getContext('2d');
-    if (!contexto) throw new Error('Não foi possível processar essa imagem.');
-    contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
+  const imagem = new Image();
+  await new Promise((resolve, reject) => {
+    imagem.onload = resolve;
+    imagem.onerror = () => reject(new Error('Imagem inválida ou formato não suportado.'));
+    imagem.src = dados;
+  });
+  if (!imagem.naturalWidth || !imagem.naturalHeight || imagem.naturalWidth * imagem.naturalHeight > 25000000) {
+    throw new Error('A resolução da imagem é muito grande.');
   }
+
+  const escala = Math.min(1, 320 / Math.max(imagem.naturalWidth, imagem.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(imagem.naturalWidth * escala));
+  canvas.height = Math.max(1, Math.round(imagem.naturalHeight * escala));
+  const contexto = canvas.getContext('2d');
+  if (!contexto) throw new Error('Não foi possível processar essa imagem.');
+  contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 /* ---------- Navegação ---------- */
