@@ -346,14 +346,13 @@ async function carregarHome() {
   if (requestId !== homeRequest) return;
 
   const r = dash.resumo || {};
-  const saldo = r.saldo ?? 0;
   const aPagar = r.aPagar ?? 0;
   const rebanho = gado.rebanho?.cabecas ?? 0;
   const locais = (gado.por_local || []).filter(l => l.cabecas > 0).length;
   const siloKg = Number(silagem.resumo?.estoque_kg ?? (silagem.saldo ?? silagem.total ?? 0) * 1000);
   const tarefasAbertas = (tarefas.itens || tarefas || []).filter(i => !i.feito).length;
 
-  $('#home-saldo-valor').textContent = BRL(saldo);
+  $('#home-saldo-valor').textContent = BRL(r.receitas ?? 0);
   $('#home-saldo-pendente').textContent = BRL(aPagar);
   $('#home-saldo-receitas').textContent = BRL(r.receitas ?? 0);
   $('#home-saldo-despesas').textContent = BRL(r.despesas ?? 0);
