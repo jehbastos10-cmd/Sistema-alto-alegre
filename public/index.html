@@ -102,9 +102,20 @@
           <select id="filtro-mes" aria-label="Mês"></select>
           <select id="filtro-ano" aria-label="Ano"></select>
         </div>
-        <span class="home-avatar" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
-        </span>
+        <button type="button" class="home-avatar" id="btn-perfil" aria-label="Abrir opções do perfil" aria-haspopup="true" aria-controls="menu-perfil" aria-expanded="false">
+          <svg id="home-avatar-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          <img id="home-avatar-foto" alt="" hidden>
+        </button>
+        <div id="menu-perfil" class="perfil-menu" role="group" aria-label="Opções do perfil" hidden>
+          <div class="perfil-menu-cabecalho">
+            <strong id="perfil-menu-nome"></strong>
+            <small id="perfil-menu-usuario"></small>
+          </div>
+          <button type="button" id="btn-perfil-foto">Adicionar foto de perfil</button>
+          <input type="file" id="input-perfil-foto" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" id="btn-perfil-remover" hidden>Remover foto</button>
+          <button type="button" id="btn-perfil-sair">Sair da conta</button>
+        </div>
         <div class="home-boas-vindas">
           <strong id="home-saudacao">Boa noite, produtor.</strong>
           <span id="home-frase">Resumo da fazenda</span>

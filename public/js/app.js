@@ -150,13 +150,107 @@ $('#form-login').addEventListener('submit', async e => {
 
 function sair() {
   localStorage.removeItem('token'); usuario = null;
+  fecharMenuPerfil();
   document.body.classList.remove('menu-mobile-aberto');
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
   definirMenuMobileAberto(false, false);
   $('#app').hidden = true; $('#tela-login').hidden = false;
   Object.values(graficos).forEach(g => g && g.destroy()); graficos = {};
 }
-$('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
+async function encerrarSessao() {
+  try { await api('/auth/logout', { method: 'POST' }); sair(); }
+  catch (e) { toast(e.message, true); }
+}
+$('#btn-logout').addEventListener('click', encerrarSessao);
+$('#btn-perfil-sair').addEventListener('click', encerrarSessao);
+
+function chaveFotoPerfil() {
+  return `fazenda:foto-perfil:${usuario.id}`;
+}
+function atualizarPerfil() {
+  $('#perfil-menu-nome').textContent = usuario?.nome || usuario?.username || 'Usuário';
+  $('#perfil-menu-usuario').textContent = usuario?.username ? `@${usuario.username}` : '';
+  const foto = usuario?.id ? localStorage.getItem(chaveFotoPerfil()) : null;
+  $('#home-avatar-foto').hidden = !foto;
+  $('#home-avatar-icone').hidden = Boolean(foto);
+  if (foto) $('#home-avatar-foto').src = foto;
+  $('#btn-perfil-foto').textContent = foto ? 'Alterar foto de perfil' : 'Adicionar foto de perfil';
+  $('#btn-perfil-remover').hidden = !foto;
+}
+function fecharMenuPerfil(restaurarFoco = false) {
+  const aberto = !$('#menu-perfil').hidden;
+  $('#menu-perfil').hidden = true;
+  $('#btn-perfil').setAttribute('aria-expanded', 'false');
+  if (aberto && restaurarFoco) $('#btn-perfil').focus();
+}
+$('#btn-perfil').addEventListener('click', () => {
+  const abrir = $('#menu-perfil').hidden;
+  $('#menu-perfil').hidden = !abrir;
+  $('#btn-perfil').setAttribute('aria-expanded', String(abrir));
+  if (abrir) {
+    $('.topo').classList.remove('periodo-aberto');
+    $('#home-periodo-abrir').setAttribute('aria-expanded', 'false');
+  }
+});
+$('#btn-perfil-foto').addEventListener('click', () => $('#input-perfil-foto').click());
+$('#input-perfil-foto').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const arquivo = input.files[0];
+  if (!arquivo) return;
+  try {
+    const foto = await criarFotoPerfil(arquivo);
+    localStorage.setItem(chaveFotoPerfil(), foto);
+    atualizarPerfil();
+    fecharMenuPerfil();
+    toast('Foto de perfil atualizada.');
+  } catch (erro) {
+    toast(erro.message || 'Não foi possível salvar a foto de perfil.', true);
+  } finally {
+    input.value = '';
+  }
+});
+$('#btn-perfil-remover').addEventListener('click', () => {
+  localStorage.removeItem(chaveFotoPerfil());
+  atualizarPerfil();
+  toast('Foto de perfil removida.');
+});
+document.addEventListener('click', event => {
+  if (!$('#menu-perfil').hidden && !$('#menu-perfil').contains(event.target) && !$('#btn-perfil').contains(event.target)) {
+    fecharMenuPerfil();
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#menu-perfil').hidden) fecharMenuPerfil(true);
+});
+async function criarFotoPerfil(arquivo) {
+  const tiposPermitidos = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!tiposPermitidos.includes(arquivo.type)) throw new Error('Use uma imagem JPG, PNG ou WebP.');
+  if (arquivo.size > 5 * 1024 * 1024) throw new Error('A foto deve ter no máximo 5 MB.');
+
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const imagem = new Image();
+    await new Promise((resolve, reject) => {
+      imagem.onload = resolve;
+      imagem.onerror = () => reject(new Error('Não foi possível abrir essa imagem.'));
+      imagem.src = url;
+    });
+    if (!imagem.naturalWidth || !imagem.naturalHeight || imagem.naturalWidth * imagem.naturalHeight > 25000000) {
+      throw new Error('A resolução da imagem é muito grande.');
+    }
+
+    const escala = Math.min(1, 320 / Math.max(imagem.naturalWidth, imagem.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(imagem.naturalWidth * escala));
+    canvas.height = Math.max(1, Math.round(imagem.naturalHeight * escala));
+    const contexto = canvas.getContext('2d');
+    if (!contexto) throw new Error('Não foi possível processar essa imagem.');
+    contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 /* ---------- Navegação ---------- */
 const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento da Fazenda', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', equipamentos: 'Manutenção', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
@@ -263,6 +357,7 @@ $('#home-mes-proximo').addEventListener('click', () => navegarMesHome(1));
 $('#home-periodo-abrir').addEventListener('click', event => {
   const aberto = $('.topo').classList.toggle('periodo-aberto');
   event.currentTarget.setAttribute('aria-expanded', String(aberto));
+  if (aberto) fecharMenuPerfil();
 });
 document.addEventListener('click', event => {
   const topo = $('.topo');
@@ -2269,6 +2364,7 @@ function corSegura(cor) { return /^#[0-9a-f]{6}$/i.test(cor || '') ? cor : '#888
 /* ---------- Inicialização ---------- */
 async function iniciarApp() {
   $('#tela-login').hidden = true; $('#app').hidden = false;
+  atualizarPerfil();
   const hoje = new Date();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);

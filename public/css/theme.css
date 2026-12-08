@@ -142,10 +142,18 @@ body[data-pagina="home"] .home-avatar {
   width: 40px;
   height: 40px;
   place-items: center;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, .18);
   border-radius: var(--home-radius-pill);
   background: rgba(255, 255, 255, .1);
   color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+}
+body[data-pagina="home"] .home-avatar:hover { background: rgba(255, 255, 255, .18); }
+body[data-pagina="home"] .home-avatar:focus-visible {
+  outline: 2px solid #f1d88e;
+  outline-offset: 2px;
 }
 body[data-pagina="home"] .home-avatar svg {
   width: 21px;
@@ -156,6 +164,47 @@ body[data-pagina="home"] .home-avatar svg {
   stroke-linejoin: round;
   stroke-width: 1.7;
 }
+body[data-pagina="home"] .home-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body[data-pagina="home"] .perfil-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 7px);
+  right: 12px;
+  display: grid;
+  width: min(280px, calc(100vw - 32px));
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--home-border);
+  border-radius: var(--home-radius-card);
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(15, 41, 27, .2);
+}
+body[data-pagina="home"] .perfil-menu-cabecalho {
+  display: grid;
+  gap: 3px;
+  padding: 5px 7px 11px;
+  border-bottom: 1px solid var(--home-border);
+}
+body[data-pagina="home"] .perfil-menu-cabecalho strong { color: var(--home-primary); overflow-wrap: anywhere; }
+body[data-pagina="home"] .perfil-menu-cabecalho small { color: var(--home-muted); overflow-wrap: anywhere; }
+body[data-pagina="home"] .perfil-menu button {
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--home-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+body[data-pagina="home"] .perfil-menu button:hover,
+body[data-pagina="home"] .perfil-menu button:focus-visible { background: var(--home-surface-soft); }
+body[data-pagina="home"] .perfil-menu #btn-perfil-sair { color: #a34739; }
 body[data-pagina="home"] .home-boas-vindas {
   grid-area: saudacao;
   display: grid;
