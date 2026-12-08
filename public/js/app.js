@@ -1467,6 +1467,7 @@ setInterval(() => { if (paginaAtiva() === 'relatorios') carregarArmazenamento();
 
 /* ===================== GADO & REBANHO ===================== */
 let tipoMovGado = 'venda'; // entrada | venda | saida
+let especieMovGado = 'bovino'; // bovino | ovino
 
 $$('#pagina-gado [data-gado]').forEach(b => b.addEventListener('click', () => {
   $$('#pagina-gado [data-gado]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
@@ -1475,20 +1476,34 @@ $$('#pagina-gado [data-gado]').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.gado === 'relatorio') renderRelatorioGado();
 }));
 
+const ESPECIE_NOMES = { bovino: 'gado', ovino: 'ovelhas' };
+function preencherCategoriaPorEspecie(especie, selecionada) {
+  const CATEG_POR_ESPECIE = {
+    bovino: [['nao_informada', 'Não informada'], ['bezerro', 'Bezerro'], ['bezerra', 'Bezerra'], ['novilha', 'Novilha'], ['vaca_leiteira', 'Vaca leiteira'], ['vaca_seca', 'Vaca seca'], ['touro', 'Touro'], ['boi', 'Boi'], ['outros', 'Outros']],
+    ovino: [['nao_informada', 'Não informada'], ['cordeiro', 'Cordeiro'], ['borrego', 'Borrego'], ['ovelha', 'Ovelha'], ['carneiro', 'Carneiro'], ['outros', 'Outros']]
+  };
+  const sel = $('#gado-categoria');
+  sel.innerHTML = CATEG_POR_ESPECIE[especie].map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  sel.value = CATEG_POR_ESPECIE[especie].some(([v]) => v === selecionada) ? selecionada : 'nao_informada';
+}
 function abrirMovGado(tipo, opcoes = {}) {
   tipoMovGado = tipo;
+  especieMovGado = opcoes.especie || especieMovGado || 'bovino';
   $('#form-gado').reset();
+  $('#gado-especie').value = especieMovGado;
+  preencherCategoriaPorEspecie(especieMovGado, $('#gado-categoria').value);
   $('#gado-data').value = new Date().toISOString().slice(0, 10);
   const semCompra = tipo === 'entrada' && opcoes.semCompra === true;
+  const esp = ESPECIE_NOMES[especieMovGado];
   const titulos = {
-    entrada: '➕ Entrada de gado (compra ou inventário inicial)',
-    venda: '➖ Venda de gado',
-    saida: '⚠️ Saída de gado (morte, consumo, transferência)'
+    entrada: `➕ Entrada de ${esp} (compra ou inventário inicial)`,
+    venda: `➖ Venda de ${esp}`,
+    saida: `⚠️ Saída de ${esp} (morte, consumo, transferência)`
   };
-  $('#gado-modal-titulo').textContent = semCompra ? '➕ Adicionar gado sem compra' : titulos[tipo];
+  $('#gado-modal-titulo').textContent = semCompra ? `➕ Adicionar ${esp} sem compra` : titulos[tipo];
   $('#gado-desc').placeholder = semCompra
     ? 'Ex.: Nascimento, inventário inicial ou transferência recebida'
-    : 'Ex.: Compra de 20 bois magros do Sr. João';
+    : especieMovGado === 'ovino' ? 'Ex.: Compra de 20 ovelhas do Sr. João' : 'Ex.: Compra de 20 bois magros do Sr. João';
   if (opcoes.localId) $('#gado-local').value = String(opcoes.localId);
   // venda exige valor; entrada pode ter custo opcional; saída não tem valor
   $('#lbl-gado-valor').style.display = tipo === 'saida' || semCompra ? 'none' : '';
@@ -1501,6 +1516,20 @@ function abrirMovGado(tipo, opcoes = {}) {
 $('#btn-entrada-gado').addEventListener('click', () => abrirMovGado('entrada'));
 $('#btn-venda-gado').addEventListener('click', () => abrirMovGado('venda'));
 $('#btn-saida-gado').addEventListener('click', () => abrirMovGado('saida'));
+$('#btn-entrada-ovino').addEventListener('click', () => abrirMovGado('entrada', { especie: 'ovino' }));
+$('#btn-venda-ovino').addEventListener('click', () => abrirMovGado('venda', { especie: 'ovino' }));
+$('#btn-saida-ovino').addEventListener('click', () => abrirMovGado('saida', { especie: 'ovino' }));
+$('#gado-especie').addEventListener('change', () => {
+  especieMovGado = $('#gado-especie').value;
+  preencherCategoriaPorEspecie(especieMovGado);
+  const esp = ESPECIE_NOMES[especieMovGado];
+  const titulos = {
+    entrada: `➕ Entrada de ${esp} (compra ou inventário inicial)`,
+    venda: `➖ Venda de ${esp}`,
+    saida: `⚠️ Saída de ${esp} (morte, consumo, transferência)`
+  };
+  $('#gado-modal-titulo').textContent = titulos[tipoMovGado];
+});
 $('#btn-cancelar-gado').addEventListener('click', () => $('#modal-gado').close());
 
 // ---------- Locais (fazendas/currais) ----------
@@ -1543,7 +1572,7 @@ $('#form-gado').addEventListener('submit', async e => {
   sessionStorage.setItem('chaveOperacaoGado', chaveOperacaoGado);
   try {
     await api('/gado', { method: 'POST', headers: { 'Idempotency-Key': chaveOperacaoGado }, body: {
-      tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: valorBR($('#gado-qtd').value),
+      tipo: tipoMovGado, especie: especieMovGado, descricao: $('#gado-desc').value, quantidade: valorBR($('#gado-qtd').value),
       sexo: $('#gado-sexo').value, categoria: $('#gado-categoria').value,
       peso_medio_arrobas: $('#gado-peso').value ? valorBR($('#gado-peso').value) : null, valor: valorBR($('#gado-valor').value),
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
@@ -1619,13 +1648,16 @@ async function carregarGado() {
   const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
   for (const sel of [$('#gado-local'), $('#sil-local'), $('#plantio-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
   const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
-  // filtros do histórico (tipo e ano)
-  const fTipo = $('#filtro-tipo-gado').value, fAno = $('#filtro-ano-gado').value;
+  renderResumoEspecies(d);
+  renderAbaOvinos(d);
+  // filtros do histórico (tipo, espécie e ano)
+  const fTipo = $('#filtro-tipo-gado').value, fAno = $('#filtro-ano-gado').value, fEsp = $('#filtro-especie-gado').value;
   const anosDisp = [...new Set(d.movimentos.map(m => m.data.slice(0, 4)))].sort().reverse();
   if ($('#filtro-ano-gado').options.length !== anosDisp.length + 1) {
     $('#filtro-ano-gado').innerHTML = '<option value="">Todos os anos</option>' + anosDisp.map(a => `<option value="${a}">${a}</option>`).join('');
   }
-  const visiveis = d.movimentos.filter(m => (!fTipo || m.tipo === fTipo) && (!fAno || m.data.startsWith(fAno)));
+  const visiveis = d.movimentos.filter(m => (!fTipo || m.tipo === fTipo) && (!fAno || m.data.startsWith(fAno)) &&
+    (!fEsp || (m.especie || 'bovino') === fEsp));
   $('#tabela-gado tbody').innerHTML = visiveis.length ? visiveis.map(g => `
     <tr><td>${fmtData(g.data)}</td><td>${TAGS[g.tipo]}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
     <td>${g.quantidade}</td><td>${g.peso_medio_arrobas ? Number(g.peso_medio_arrobas).toFixed(1) : '—'}</td>
@@ -1637,8 +1669,45 @@ async function carregarGado() {
 }
 
 $('#filtro-tipo-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
+$('#filtro-especie-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
 $('#filtro-ano-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
 
+function renderResumoEspecies(d) {
+  const el = $('#card-resumo-especies');
+  if (!el) return;
+  const porEspecie = d.por_especie || { bovino: 0, ovino: 0 };
+  const bovino = Number(porEspecie.bovino) || 0, ovino = Number(porEspecie.ovino) || 0;
+  el.innerHTML = `<h3>🐑 Ovinos e 🐄 bovinos</h3><p>
+    <strong>🐄 Bovinos:</strong> ${bovino.toLocaleString('pt-BR')} ${bovino === 1 ? 'cabeça' : 'cabeças'} ·
+    <strong>🐑 Ovinos:</strong> ${ovino.toLocaleString('pt-BR')} ${ovino === 1 ? 'cabeça' : 'cabeças'}
+    — registros antigos (antes desta atualização) contam como bovinos.</p>`;
+}
+function renderAbaOvinos(d) {
+  const resumo = $('#ovinos-resumo');
+  if (resumo) {
+    const ovino = Number((d.por_especie || {}).ovino) || 0;
+    const movsOv = d.movimentos.filter(m => (m.especie || 'bovino') === 'ovino');
+    const entradas = movsOv.filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.quantidade, 0);
+    const vendas = movsOv.filter(m => m.tipo === 'venda').reduce((a, m) => a + m.quantidade, 0);
+    const receita = movsOv.filter(m => m.tipo === 'venda').reduce((a, m) => a + Number(m.valor), 0);
+    resumo.innerHTML = `
+      <div class="card card-resumo"><div class="rotulo">🐑 Rebanho ovino atual</div><div class="valor">${ovino < 0 ? 'Pendente' : `${ovino} ${ovino === 1 ? 'cabeça' : 'cabeças'}`}</div><div class="detalhe">Entradas menos vendas e saídas</div></div>
+      <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${entradas}</div></div>
+      <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(receita)}</div></div>
+      <div class="card card-resumo vermelho"><div class="rotulo">➖ Vendidas</div><div class="valor">${vendas}</div></div>`;
+  }
+  const corpo = $('#tabela-ovinos tbody');
+  if (!corpo) return;
+  const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
+  const movs = (d.movimentos || []).filter(m => (m.especie || 'bovino') === 'ovino');
+  corpo.innerHTML = movs.length ? movs.map(g => `
+    <tr><td>${fmtData(g.data)}</td><td>${TAGS[g.tipo]}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
+    <td>${g.quantidade}</td><td>${g.peso_medio_arrobas ? Number(g.peso_medio_arrobas).toFixed(1) : '—'}</td>
+    <td>${esc(g.parceiro || '—')}</td><td>${esc(g.local_nome || '—')}</td>
+    <td class="valor-${g.valor > 0 ? (g.tipo === 'venda' ? 'rec' : 'des') : ''}">${g.valor > 0 ? BRL(g.valor) : '—'}</td>
+    <td><button class="btn btn-perigo" data-acao="excluirMovGado" data-id="${g.id}">Excluir</button></td></tr>`).join('')
+    : '<tr><td colspan="9">Nenhum movimento de ovinos registrado.</td></tr>';
+}
 // ---------- Relatório do rebanho: calculado no navegador com os dados já carregados ----------
 $('#rel-gado-ano').addEventListener('change', renderRelatorioGado);
 

@@ -148,6 +148,7 @@ CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas_contas(vencimento);
 
 CREATE TABLE IF NOT EXISTS mov_gado (
   id SERIAL PRIMARY KEY,
+  especie VARCHAR(10) NOT NULL DEFAULT 'bovino' CHECK (especie IN ('bovino','ovino')),
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
   tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('entrada','venda','saida')),
@@ -163,6 +164,12 @@ CREATE TABLE IF NOT EXISTS mov_gado (
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_movgado_usuario_data ON mov_gado(usuario_id, data);
+ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS especie VARCHAR(10) NOT NULL DEFAULT 'bovino';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='mov_gado_especie_check') THEN
+    ALTER TABLE mov_gado ADD CONSTRAINT mov_gado_especie_check CHECK (especie IN ('bovino','ovino'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS locais_rebanho (
   id SERIAL PRIMARY KEY,

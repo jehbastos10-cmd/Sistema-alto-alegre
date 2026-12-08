@@ -478,11 +478,13 @@
       <section id="pagina-gado" class="pagina">
         <div class="sub-abas">
           <button data-gado="rebanho" class="ativo">🐮 Rebanho</button>
+          <button data-gado="ovinos">🐑 Ovinos</button>
           <button data-gado="historico">📜 Histórico</button>
           <button data-gado="relatorio">📈 Relatório</button>
         </div>
         <div id="aba-rebanho" class="aba ativo">
           <div class="cards" id="gado-resumo"></div>
+          <div class="card" id="card-resumo-especies"></div>
           <div class="barra-acoes">
             <button class="btn btn-primario" id="btn-entrada-gado">➕ Entrada de gado</button>
             <button class="btn btn-dourado" id="btn-venda-gado">➖ Venda de gado</button>
@@ -490,7 +492,22 @@
             <button class="btn" id="btn-novo-local">📍 Novo local</button>
           </div>
           <div class="card" id="card-locais-rebanho"><h3>📍 Fazendas e currais</h3><div id="lista-locais-rebanho"></div></div>
-          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar. Use os <strong>locais</strong> para saber quantas cabeças há em cada fazenda ou curral.</p></div>
+          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar. Use os <strong>locais</strong> para saber quantas cabeças há em cada fazenda ou curral. Temos também <strong>🐑 ovinos</strong> — veja a aba Ovinos.</p></div>
+        </div>
+        <div id="aba-ovinos" class="aba">
+          <div class="cards" id="ovinos-resumo"></div>
+          <div class="barra-acoes">
+            <button class="btn btn-primario" id="btn-entrada-ovino">➕ Entrada de ovelhas</button>
+            <button class="btn btn-dourado" id="btn-venda-ovino">➖ Venda de ovelhas</button>
+            <button class="btn" id="btn-saida-ovino">⚠️ Saída (morte/consumo)</button>
+          </div>
+          <div class="card tabela-card">
+            <table id="tabela-ovinos">
+              <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Cabeças</th><th>Peso médio (@)</th><th>Parceiro</th><th>Local</th><th>Valor (R$)</th><th>Ações</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="card" id="card-ovinos-dica"><p>Registre aqui apenas os <strong>ovinos (ovelhas)</strong>. O rebanho ovino é calculado pelas entradas menos as saídas, separado do rebanho bovino.</p></div>
         </div>
         <div id="aba-relatorio" class="aba">
           <div class="barra-acoes">
@@ -499,11 +516,13 @@
           <div class="cards" id="rel-gado-resumo"></div>
           <div class="grade-graficos">
             <div class="card grafico-card"><h3>Movimentação mensal (cabeças)</h3><canvas id="graf-gado-mensal"></canvas></div>
+          <div class="card grafico-card"><h3>Por espécie (cabeças)</h3><canvas id="graf-gado-especie"></canvas></div>
           </div>
         </div>
         <div id="aba-historico" class="aba">
           <div class="barra-acoes">
             <select id="filtro-tipo-gado"><option value="">Todos os tipos</option><option value="entrada">Entradas</option><option value="venda">Vendas</option><option value="saida">Saídas</option></select>
+            <select id="filtro-especie-gado"><option value="">Bovinos e ovinos</option><option value="bovino">🐄 Bovinos</option><option value="ovino">🐑 Ovinos</option></select>
             <select id="filtro-ano-gado"></select>
           </div>
           <div class="card tabela-card">
@@ -597,16 +616,19 @@
   <dialog id="modal-gado">
     <form id="form-gado" method="dialog">
       <h3 id="gado-modal-titulo">Registrar movimento de gado</h3>
+      <label>Espécie
+        <select id="gado-especie"><option value="bovino">🐄 Bovino (gado)</option><option value="ovino">🐑 Ovino (ovelhas)</option></select>
+      </label>
       <label>Descrição<input type="text" id="gado-desc" placeholder="Ex.: Compra de 20 bois magros do Sr. João" required maxlength="200"></label>
       <div class="campo-duplo">
-        <label>Cabeças de gado<input type="text" id="gado-qtd" data-num-format="inteiro" inputmode="numeric" required></label>
-        <label>Peso médio (@/cabeça)<input type="text" id="gado-peso" data-num-format="decimal" inputmode="decimal"></label>
+        <label id="lbl-gado-qtd">Cabeças de gado<input type="text" id="gado-qtd" data-num-format="inteiro" inputmode="numeric" required></label>
+        <label id="lbl-gado-peso">Peso médio (@/cabeça)<input type="text" id="gado-peso" data-num-format="decimal" inputmode="decimal"></label>
       </div>
       <div class="campo-duplo">
         <label>Sexo
           <select id="gado-sexo"><option value="nao_informado">Não informado</option><option value="macho">Macho</option><option value="femea">Fêmea</option><option value="misto">Lote misto</option></select>
         </label>
-        <label>Categoria do animal
+        <label id="lbl-gado-categoria">Categoria do animal
           <select id="gado-categoria"><option value="nao_informada">Não informada</option><option value="bezerro">Bezerro</option><option value="bezerra">Bezerra</option><option value="novilha">Novilha</option><option value="vaca_leiteira">Vaca leiteira</option><option value="vaca_seca">Vaca seca</option><option value="touro">Touro</option><option value="boi">Boi</option><option value="outros">Outros</option></select>
         </label>
       </div>

@@ -16,6 +16,9 @@ const LOCAIS_TIPOS = ['fazenda', 'curral', 'piquete', 'outro'];
 const FORMAS = v.FORMAS_PAGAMENTO;
 const SEXOS = ['macho', 'femea', 'misto', 'nao_informado'];
 const CATEGORIAS = ['bezerro', 'bezerra', 'novilha', 'vaca_leiteira', 'vaca_seca', 'touro', 'boi', 'outros', 'nao_informada'];
+const ESPECIES = ['bovino', 'ovino'];
+const OVINOS_CATEGORIAS = ['cordeiro', 'borrego', 'ovelha', 'carneiro', 'outros', 'nao_informada'];
+const CATEGORIAS_POR_ESPECIE = { bovino: CATEGORIAS, ovino: OVINOS_CATEGORIAS };
 
 async function categoriaGado(client) {
   const { rows } = await client.query(
@@ -42,6 +45,7 @@ router.get('/', async (req, res) => {
     pool.query('SELECT * FROM locais_rebanho WHERE usuario_id=$1 ORDER BY nome', [uid])
   ]);
   const rebanho = { cabecas: 0, entradas: 0, saidas: 0, vendas_qtd: 0, vendas_valor: 0, compras_valor: 0 };
+  const porEspecie = { bovino: 0, ovino: 0 };
   const porLocal = new Map();
   for (const l of locais) porLocal.set(l.id, { id: l.id, nome: l.nome, tipo: l.tipo, cabecas: 0 });
   for (const m of movs) {
@@ -52,8 +56,10 @@ router.get('/', async (req, res) => {
       if (m.tipo === 'venda') { rebanho.vendas_qtd += m.quantidade; rebanho.vendas_valor += Number(m.valor); }
     }
     if (m.local_id && porLocal.has(m.local_id)) porLocal.get(m.local_id).cabecas += sinal * m.quantidade;
+    const esp = m.especie === 'ovino' ? 'ovino' : 'bovino';
+    porEspecie[esp] += sinal * m.quantidade;
   }
-  res.json({ movimentos: movs, locais, rebanho, por_local: [...porLocal.values()] });
+  res.json({ movimentos: movs, locais, rebanho, por_especie: porEspecie, por_local: [...porLocal.values()] });
 });
 
 // POST /api/gado — registra movimento de rebanho
@@ -63,7 +69,9 @@ router.post('/', async (req, res) => {
   const b = req.body || {};
   const valor = Number(b.valor) || 0;
   if (!TIPOS.includes(b.tipo) || !v.text(b.descricao, 200) || !v.integer(b.quantidade, 1) || !v.date(b.data) ||
-    (b.sexo !== undefined && !SEXOS.includes(b.sexo)) || (b.categoria !== undefined && !CATEGORIAS.includes(b.categoria)) ||
+    (b.sexo !== undefined && !SEXOS.includes(b.sexo)) ||
+    (!ESPECIES.includes(b.especie || 'bovino')) ||
+    (b.categoria !== undefined && !CATEGORIAS_POR_ESPECIE[b.especie || 'bovino'].includes(b.categoria)) ||
     (b.peso_medio_arrobas !== undefined && b.peso_medio_arrobas !== '' && !(Number(b.peso_medio_arrobas) >= 0)) ||
     (valor > 0 && !v.money(valor)) ||
     (b.parceiro != null && b.parceiro !== '' && !v.text(b.parceiro, 120)) ||
@@ -123,12 +131,12 @@ router.post('/', async (req, res) => {
     localId = l.id;
   }
   const { rows: [m] } = await client.query(
-      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id,sexo,categoria,chave_idempotencia)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id,sexo,categoria,chave_idempotencia,especie)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
       [req.usuario.id, transacaoId, b.tipo, b.descricao.trim(), Number(b.quantidade),
       b.peso_medio_arrobas ? Number(b.peso_medio_arrobas) : null,
       valor, b.parceiro || null, b.data, b.observacoes || null, localId,
-      b.sexo || 'nao_informado', b.categoria || 'nao_informada', chave || null]);
+      b.sexo || 'nao_informado', b.categoria || 'nao_informada', chave || null, b.especie || 'bovino']);
     await client.query('COMMIT');
     res.status(201).json(m);
   } catch (e) { await client.query('ROLLBACK'); throw e; }
