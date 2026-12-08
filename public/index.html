@@ -489,6 +489,7 @@
             <button class="btn btn-primario" id="btn-entrada-gado">➕ Entrada de gado</button>
             <button class="btn btn-dourado" id="btn-venda-gado">➖ Venda de gado</button>
             <button class="btn" id="btn-saida-gado">⚠️ Saída (morte/consumo)</button>
+            <button class="btn" id="btn-sem-compra-gado">🐑🐴 Adicionar sem compra (já está na fazenda)</button>
             <button class="btn" id="btn-novo-local">📍 Novo local</button>
           </div>
           <div class="card" id="card-locais-rebanho"><h3>📍 Fazendas e currais</h3><div id="lista-locais-rebanho"></div></div>
@@ -500,6 +501,7 @@
             <button class="btn btn-primario" id="btn-entrada-ovino">➕ Entrada de ovelhas</button>
             <button class="btn btn-dourado" id="btn-venda-ovino">➖ Venda de ovelhas</button>
             <button class="btn" id="btn-saida-ovino">⚠️ Saída (morte/consumo)</button>
+            <button class="btn" id="btn-sem-compra-ovino">🐑 Adicionar sem compra (já está na fazenda)</button>
           </div>
           <div class="card tabela-card">
             <table id="tabela-ovinos">
@@ -825,6 +827,17 @@
       <div class="modal-acoes">
         <button type="submit" class="btn" value="cancel" formnovalidate>Cancelar</button>
         <button type="submit" class="btn btn-primario" value="confirm">Continuar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-dica-diaria" aria-labelledby="modal-dica-diaria-titulo">
+    <form method="dialog">
+      <span class="modal-selo">UM MINUTO PARA A FAZENDA</span>
+      <h3 id="modal-dica-diaria-titulo">Dica do dia</h3>
+      <p id="modal-dica-diaria-mensagem"></p>
+      <div class="modal-acoes">
+        <button type="submit" class="btn btn-primario">Começar o dia</button>
       </div>
     </form>
   </dialog>

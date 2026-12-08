@@ -1519,6 +1519,8 @@ $('#btn-saida-gado').addEventListener('click', () => abrirMovGado('saida'));
 $('#btn-entrada-ovino').addEventListener('click', () => abrirMovGado('entrada', { especie: 'ovino' }));
 $('#btn-venda-ovino').addEventListener('click', () => abrirMovGado('venda', { especie: 'ovino' }));
 $('#btn-saida-ovino').addEventListener('click', () => abrirMovGado('saida', { especie: 'ovino' }));
+$('#btn-sem-compra-gado').addEventListener('click', () => abrirMovGado('entrada', { semCompra: true }));
+$('#btn-sem-compra-ovino').addEventListener('click', () => abrirMovGado('entrada', { semCompra: true, especie: 'ovino' }));
 $('#gado-especie').addEventListener('change', () => {
   especieMovGado = $('#gado-especie').value;
   preencherCategoriaPorEspecie(especieMovGado);
@@ -2274,6 +2276,35 @@ async function iniciarApp() {
   $('#titulo-pagina').dataset.icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag] || '';
   await preencherCategorias();
   await carregarPagina(pag);
+  mostrarDicaDiaria();
+}
+
+function mostrarDicaDiaria() {
+  if (!usuario?.id) return;
+  const agora = new Date();
+  const data = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  const chave = `fazenda:dica-diaria:${usuario.id}`;
+  if (localStorage.getItem(chave) === data) return;
+
+  const dicas = [
+    'Anote receitas e despesas assim que acontecerem. Registros em dia ajudam a entender melhor para onde vai o dinheiro da fazenda.',
+    'Reserve alguns minutos para conferir as contas com vencimento próximo e evitar surpresas no caixa.',
+    'Mantenha o calendário sanitário do rebanho atualizado e alinhe os cuidados com o médico-veterinário responsável.',
+    'Registre a quantidade de ração e silagem utilizada. Acompanhar o consumo facilita o planejamento dos próximos meses.',
+    'Uma revisão preventiva dos equipamentos pode evitar paradas inesperadas bem no meio do trabalho.',
+    'Defina uma prioridade para a fazenda hoje. Pequenos avanços consistentes também constroem grandes resultados.',
+    'Confira o estoque de insumos antes de fazer novas compras. Um bom planejamento ajuda a reduzir desperdícios.',
+    'Anote a data e os detalhes de cada manejo. Um histórico organizado facilita acompanhar a evolução do rebanho.',
+    'Cada dia de trabalho bem planejado aproxima a fazenda dos seus objetivos. Siga firme!',
+    'Converse com a equipe sobre as tarefas do dia. Informação compartilhada ajuda o trabalho a fluir melhor.'
+  ];
+  const semente = `${usuario.id}:${data}`;
+  let hash = 0;
+  for (const caractere of semente) hash = (hash * 31 + caractere.charCodeAt(0)) >>> 0;
+
+  $('#modal-dica-diaria-mensagem').textContent = dicas[hash % dicas.length];
+  $('#modal-dica-diaria').showModal();
+  localStorage.setItem(chave, data);
 }
 
 // retoma sessão

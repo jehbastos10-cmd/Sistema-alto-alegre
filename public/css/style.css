@@ -776,6 +776,15 @@ dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px;
 .modal-selo { color: #99762d; font-size: .67rem; font-weight: 800; letter-spacing: .14em; }
 #modal-confirmacao > form > h3 { padding-bottom: 0; border: 0; }
 #modal-confirmacao > form > p { margin-top: -7px; }
+#modal-dica-diaria > form > p {
+  padding: 18px;
+  border-left: 4px solid var(--dourado);
+  border-radius: 0 10px 10px 0;
+  background: #f5f8f1;
+  color: #405447;
+  font-size: 1rem;
+  line-height: 1.7;
+}
 @media (max-width: 600px) {
   dialog:not(.modal-pasto) > form { gap: 13px; padding: 20px; }
   dialog:not(.modal-pasto) .campo-duplo, dialog:not(.modal-pasto) .campo-triplo { grid-template-columns: 1fr; }
