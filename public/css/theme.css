@@ -43,6 +43,8 @@ body[data-pagina="home"] .topo {
   background: linear-gradient(120deg, #1b4332, #24543d);
   box-shadow: var(--home-shadow);
 }
+body[data-pagina="home"] .topo.perfil-aberto { overflow: visible; }
+body[data-pagina="home"] .topo.perfil-aberto::after { display: none; }
 body[data-pagina="home"] #btn-menu {
   grid-area: menu;
   display: grid;

@@ -181,12 +181,14 @@ function fecharMenuPerfil(restaurarFoco = false) {
   const aberto = !$('#menu-perfil').hidden;
   $('#menu-perfil').hidden = true;
   $('#btn-perfil').setAttribute('aria-expanded', 'false');
+  $('.topo').classList.remove('perfil-aberto');
   if (aberto && restaurarFoco) $('#btn-perfil').focus();
 }
 $('#btn-perfil').addEventListener('click', () => {
   const abrir = $('#menu-perfil').hidden;
   $('#menu-perfil').hidden = !abrir;
   $('#btn-perfil').setAttribute('aria-expanded', String(abrir));
+  $('.topo').classList.toggle('perfil-aberto', abrir);
   if (abrir) {
     $('.topo').classList.remove('periodo-aberto');
     $('#home-periodo-abrir').setAttribute('aria-expanded', 'false');
