@@ -83,12 +83,19 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     await pool.query(
       `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,valor,data)
        VALUES ($1,$2,'venda','Venda vinculada',1,3000,'2026-11-04')`, [owner.id,linkedVenda.data.id]);
+    const vendaOvelhas = await call('/api/transacoes','POST',movement({ categoria_id: categoriaVendaGado.id, descricao:'Venda de ovelhas', valor:250 }));
+    assert.equal(vendaOvelhas.status,201);
+    await pool.query(
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,valor,data,especie)
+       VALUES ($1,$2,'venda','Venda de ovelhas',1,250,'2026-11-04','ovino')`, [owner.id,vendaOvelhas.data.id]);
     const r=await call('/api/dashboard?ano=2026&mes=11'); assert.equal(r.status,200);
-    assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.resumo.despesas,200.05); assert.ok(Math.abs(r.data.resumo.saldo-800.05)<1e-9);
+    assert.equal(r.data.resumo.receitas,1250.1); assert.equal(r.data.resumo.despesas,200.05); assert.ok(Math.abs(r.data.resumo.saldo-1050.05)<1e-9);
     assert.equal(r.data.resumo.aPagar,50.1); assert.equal(r.data.resumo.aReceber,undefined); assert.equal(r.data.resumo.pendentesQtd,1);
     assert.ok(r.data.serie12.every(s=>s.mes>='2025-12'&&s.mes<='2026-11'));
-    assert.equal(r.data.serie12.find(s=>s.mes==='2026-11'&&s.tipo==='receita').total,1000.1);
+    assert.equal(r.data.serie12.find(s=>s.mes==='2026-11'&&s.tipo==='receita').total,1250.1);
     assert.equal(r.data.despesasPorCategoria[0].total,200.05);
+    await pool.query('DELETE FROM mov_gado WHERE transacao_id=$1',[vendaOvelhas.data.id]);
+    assert.equal((await call('/api/transacoes/'+vendaOvelhas.data.id,'DELETE')).status,200);
     const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,7);
     assert.equal((await call('/api/transacoes?porPagina=-1')).data.porPagina,1);
     assert.equal((await call('/api/dashboard?mes=13')).status,400);

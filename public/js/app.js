@@ -323,10 +323,13 @@ async function carregarHome() {
   $('#home-lembretes-lista').innerHTML = '<span class="home-lembrete-skeleton" aria-hidden="true"></span><span class="home-lembrete-skeleton" aria-hidden="true"></span><span class="home-lembrete-skeleton" aria-hidden="true"></span>';
   $('#home-lembretes-contagem').hidden = true;
 
+  const { mes, ano } = periodoAtual();
+  const qs = new URLSearchParams({ ano });
+  if (mes) qs.set('mes', mes);
   let dash, gado, silagem, tarefas;
   try {
     [dash, gado, silagem, tarefas] = await Promise.all([
-      api('/dashboard'), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
+      api('/dashboard?' + qs), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
     ]);
   } catch (err) {
     if (requestId === homeRequest) {

@@ -10,10 +10,18 @@ const saldoInicialValido = v => (typeof v === 'number' || typeof v === 'string')
   /^-?\d+(\.\d{1,2})?$/.test(String(v).trim());
 const receitaDoRebanho = `(
   t.tipo <> 'receita' OR (
-    lower(trim(coalesce(c.nome, ''))) NOT IN ('gado de corte', 'venda de gado')
+    (
+      lower(trim(coalesce(c.nome, ''))) NOT IN ('gado de corte', 'venda de gado')
+      OR EXISTS (
+        SELECT 1 FROM mov_gado m
+        WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id
+          AND m.tipo='venda' AND m.especie='ovino'
+      )
+    )
     AND NOT EXISTS (
       SELECT 1 FROM mov_gado m
       WHERE m.usuario_id=t.usuario_id AND m.transacao_id=t.id AND m.tipo='venda'
+        AND m.especie <> 'ovino'
     )
     AND NOT EXISTS (
       SELECT 1 FROM vendas_gado g
@@ -403,7 +411,7 @@ router.get('/dashboard', async (req, res) => {
   try {
     const { ano, mes, de, ate } = periodo(req);
     const uid = req.usuario.id;
-    // Vendas de gado são acompanhadas separadamente no módulo Gado & Rebanho.
+    // Vendas de bovinos são acompanhadas separadamente no módulo Gado & Rebanho.
     const { rows: tot } = await pool.query(
       `SELECT t.tipo, sum(t.valor)::float AS total
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
