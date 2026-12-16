@@ -1,0 +1,800 @@
+/* ===================== MOBILE 390px ===================== */
+@media (max-width: 430px) {
+  /* ---------- Estrutura geral ---------- */
+  /* o grid do .app ganha regra solta 254px+1fr no fim do style.css; em mobile a sidebar
+     é fixed, então a coluna fantasma de 254px empurra a página — volta a 1 coluna */
+  .app { grid-template-columns: minmax(0, 1fr) !important; }
+  .principal { padding: 12px 12px calc(176px + env(safe-area-inset-bottom)) !important; max-width: 100%; }
+  .pagina.ativo { scroll-margin-top: 112px; }
+  .pagina.ativo > .topo,
+  .pagina.ativo > h2,
+  .pagina.ativo > h3 { scroll-margin-top: 112px; }
+  .rodape { padding-bottom: 96px; flex-wrap: wrap; gap: 6px; }               /* FAB/barra não cobrem o rodapé */
+  .rodape span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: left; }
+  .home-fab {
+    position: static;
+    width: auto;
+    min-height: 42px;
+    margin: 0 0 12px auto;
+    padding: 8px 13px;
+    gap: 7px;
+    border-radius: 999px;
+  }
+  .home-fab-label { display: inline; font-size: .82rem; font-weight: 700; }
+  /* topo em coluna: nada estoura os 390px */
+  body:not([data-pagina="home"]) .topo {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  body:not([data-pagina="home"]) .topo #titulo-pagina { max-width: 100%; }
+  body:not([data-pagina="home"]) .topo .filtros-periodo { justify-self: auto; align-self: flex-start; }
+  .ola { display: none; }                         /* saudação longa cortava o topo */
+  body[data-pagina="home"] .topo { position: sticky !important; z-index: 25; }
+  body:not([data-pagina="home"]) .topo { position: sticky !important; top: 0 !important; z-index: 40; }
+  body:not([data-pagina="home"]) .topo h2,
+  body:not([data-pagina="home"]) #titulo-pagina {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- Cards: largura cheia e alinhados ---------- */
+  .cards { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
+  #pagina-home .home-cartoes,
+  #pagina-gado .cards,
+  #pagina-leite .cards,
+  #pagina-silagem .cards,
+  #pagina-equipamentos .cards,
+  #pagina-relatorios .cards,
+  #pagina-contas .cards,
+  #pagina-resultados .cards,
+  #pagina-dashboard .kpi-grid,
+  #pagina-dashboard .dashboard-kpis { grid-template-columns: minmax(0, 1fr) !important; }
+  .card-resumo { min-width: 0; }
+  #pagina-home .home-cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  #pagina-home .home-cartao {
+    min-width: 0;
+    min-height: 112px;
+    align-content: start;
+  }
+  #pagina-home .home-cartao--tarefas {
+    grid-column: auto !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas: "conteudo" !important;
+  }
+  #pagina-home .home-cartao--tarefas .home-cartao-topo { display: flex; }
+  #pagina-home .home-cartao--tarefas .home-cartao-conteudo { grid-area: conteudo; }
+  #pagina-home .home-cartao--tarefas .home-cartao-seta { display: none; }
+  #pagina-home .home-cartao small {
+    color: #334b3b;
+    font-size: .72rem;
+  }
+  #pagina-home .home-cartao-apoio,
+  #pagina-home .home-cartao-unidade {
+    color: #405348;
+  }
+  #pagina-home .home-cartao--leite, #pagina-home .home-cartao--tarefas { padding-right: 15px; }
+  #pagina-home .home-cartao .home-cartao-apoio { line-height: 1.4; }
+  .home-saldo-principal small, .home-saldo-detalhes small { color: #48594e; }
+  .dashboard-kpis { grid-template-columns: minmax(0, 1fr) !important; }
+  .previsao-kpis { grid-template-columns: minmax(0, 1fr) !important; }
+  .grade-graficos { grid-template-columns: minmax(0, 1fr) !important; }
+  .grade-leite { grid-template-columns: minmax(0, 1fr) !important; }
+  .grade-manutencao { grid-template-columns: minmax(0, 1fr) !important; }
+  .dashboard-notas { flex-direction: column; align-items: flex-start; }
+  #pagina-relatorios .grade-graficos { grid-template-columns: minmax(0, 1fr) !important; }
+
+  /* ---------- Barras de ações empilhadas ---------- */
+  .barra-acoes,
+  .pagina .barra-acoes,
+  body .barra-acoes { display: flex !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: stretch !important; }
+  .barra-acoes .btn,
+  .barra-acoes > button { width: 100% !important; flex: 0 0 auto !important; text-align: center; }
+  .barra-acoes input, .barra-acoes select { flex: 1 1 auto !important; width: 100% !important; max-width: none !important; }
+  .form-linha { flex-direction: column !important; align-items: stretch !important; }
+  .form-linha .btn { width: 100% !important; }
+  .campo-com-label { width: 100%; }
+  .form-linha input[type="date"] { max-width: none !important; }
+  #btn-limpar-filtros-trans { width: 100%; }
+  /* grades de formulário empilham */
+  .campo-duplo, .campo-triplo { grid-template-columns: minmax(0, 1fr) !important; }
+
+  /* ---------- Tabelas: rolagem interna no cartão, página nunca estoura ---------- */
+  .pagina, .aba, .card, .tabela-card { min-width: 0 !important; max-width: 100%; }
+  .pagina, .aba { overflow-x: hidden; }
+  .tabela-card { overflow-x: auto !important; width: 100%; display: block; -webkit-overflow-scrolling: touch; }
+  #tabela-trans, #tabela-ovinos { min-width: 640px; }
+  #tabela-animais-gado, #tabela-gado, #tabela-silagem, #tabela-rel { min-width: 0 !important; width: 100% !important; table-layout: fixed; }
+  #tabela-animais-gado thead, #tabela-gado thead, #tabela-silagem thead, #tabela-rel thead { display: none; }
+  #tabela-animais-gado tbody, #tabela-gado tbody, #tabela-silagem tbody, #tabela-rel tbody { display: block; width: 100%; }
+  #tabela-animais-gado tbody tr,
+  #tabela-gado tbody tr,
+  #tabela-silagem tbody tr,
+  #tabela-rel tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    margin: 10px;
+    padding: 12px;
+    border: 1px solid #e3e9df;
+    border-radius: 12px;
+    background: #fff;
+  }
+  #tabela-animais-gado tbody td,
+  #tabela-gado tbody td,
+  #tabela-silagem tbody td,
+  #tabela-rel tbody td {
+    display: block;
+    min-width: 0;
+    padding: 4px;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #tabela-animais-gado tbody td:last-child,
+  #tabela-gado tbody td:last-child,
+  #tabela-silagem tbody td:last-child,
+  #tabela-rel tbody td:last-child { grid-column: 1 / -1; }
+  #tabela-animais-gado tbody td::before,
+  #tabela-gado tbody td::before,
+  #tabela-silagem tbody td::before,
+  #tabela-rel tbody td::before {
+    display: block;
+    margin-bottom: 3px;
+    color: #66766b;
+    font-size: .68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  #tabela-animais-gado tbody td:nth-child(1)::before { content: "Brinco"; }
+  #tabela-animais-gado tbody td:nth-child(2)::before { content: "Nome"; }
+  #tabela-animais-gado tbody td:nth-child(3)::before { content: "Sexo"; }
+  #tabela-animais-gado tbody td:nth-child(4)::before { content: "Raça"; }
+  #tabela-animais-gado tbody td:nth-child(5)::before { content: "Local"; }
+  #tabela-animais-gado tbody td:nth-child(6)::before { content: "Status"; }
+  #tabela-animais-gado tbody td:nth-child(7)::before { content: "Ações"; }
+  #tabela-gado tbody td:nth-child(1)::before { content: "Data"; }
+  #tabela-gado tbody td:nth-child(2)::before { content: "Tipo"; }
+  #tabela-gado tbody td:nth-child(3)::before { content: "Descrição"; }
+  #tabela-gado tbody td:nth-child(4)::before { content: "Cabeças"; }
+  #tabela-gado tbody td:nth-child(5)::before { content: "Peso médio"; }
+  #tabela-gado tbody td:nth-child(6)::before { content: "Parceiro"; }
+  #tabela-gado tbody td:nth-child(7)::before { content: "Local"; }
+  #tabela-gado tbody td:nth-child(8)::before { content: "Valor"; }
+  #tabela-gado tbody td:nth-child(9)::before { content: "Ações"; }
+  #tabela-silagem tbody td:nth-child(1)::before { content: "Data"; }
+  #tabela-silagem tbody td:nth-child(2)::before { content: "Evento"; }
+  #tabela-silagem tbody td:nth-child(3)::before { content: "Tipo"; }
+  #tabela-silagem tbody td:nth-child(4)::before { content: "Local"; }
+  #tabela-silagem tbody td:nth-child(5)::before { content: "Quantidade"; }
+  #tabela-silagem tbody td:nth-child(6)::before { content: "Peso"; }
+  #tabela-silagem tbody td:nth-child(7)::before { content: "Equivalente"; }
+  #tabela-silagem tbody td:nth-child(8)::before { content: "Custo"; }
+  #tabela-silagem tbody td:nth-child(9)::before { content: "Ações"; }
+  #tabela-rel tbody td:nth-child(1)::before { content: "Data"; }
+  #tabela-rel tbody td:nth-child(2)::before { content: "Descrição"; }
+  #tabela-rel tbody td:nth-child(3)::before { content: "Categoria"; }
+  #tabela-rel tbody td:nth-child(4)::before { content: "Tipo"; }
+  #tabela-rel tbody td:nth-child(5)::before { content: "Valor"; }
+  #tabela-animais-gado tbody td[colspan],
+  #tabela-gado tbody td[colspan],
+  #tabela-silagem tbody td[colspan],
+  #tabela-rel tbody td[colspan] { grid-column: 1 / -1; text-align: center; }
+  #tabela-animais-gado tbody td[colspan]::before,
+  #tabela-gado tbody td[colspan]::before,
+  #tabela-silagem tbody td[colspan]::before,
+  #tabela-rel tbody td[colspan]::before { content: none; }
+  .tabela-card { display: block; }
+  .tabela-card tbody td[colspan] { white-space: normal; }   /* mensagem vazia inteira visível */
+  /* tabela vazia não precisa de largura mínima */
+  .tabela-card:has(tbody td[colspan]) table { min-width: 0 !important; }
+  /* botões de ação sempre legíveis (preço do leite, listas) */
+  .leite-precos-lista .btn:not(.btn-perigo), .linha-item .acoes-linha .btn:not(.btn-perigo) {
+    background: #fff; color: #24563a; border: 1.5px solid #9db8a4; font-weight: 700;
+  }
+  .leite-precos-lista .btn-perigo, .linha-item .acoes-linha .btn-perigo {
+    background: #b3261e; color: #fff; border: 0; font-weight: 700;
+  }
+  /* cartões de colunas esticados por conteúdo (tabela larga) não empurram a página */
+  html, body, .app, .principal, .pagina { overflow-x: clip; }
+
+  /* ---------- Abas (Gado/Planejamento): quebram em linhas dentro da tela ---------- */
+  .sub-abas { flex-wrap: wrap !important; gap: 6px !important; min-width: 0 !important; max-width: 100%; }
+  .sub-abas button { flex: 1 1 auto !important; white-space: nowrap; padding: 9px 12px !important; font-size: .8rem !important; min-width: 0; }
+
+  /* ---------- Modais: roláveis com ações sempre visíveis ---------- */
+  dialog:not(.modal-pasto) {
+    width: min(96vw, 560px);
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+  }
+  dialog:not(.modal-pasto) > form {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 20px 96px;
+  }
+  #modal-conta #form-conta {
+    padding-bottom: 156px;
+    scroll-padding-bottom: 144px;
+  }
+  #modal-conta #cp-obs { scroll-margin-bottom: 144px; }
+  dialog:not(.modal-pasto) .modal-acoes {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -20px;
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+    background: #fffefa;
+    border-top: 1px solid #edf0ea;
+    box-shadow: 0 -6px 14px rgba(13,34,24,.08);
+  }
+  dialog:not(.modal-pasto) h3 { font-size: 1.05rem; }
+
+  /* ---------- Leite: empilhar campos ---------- */
+  .form-leite .campo-duplo { grid-template-columns: minmax(0, 1fr) !important; }
+  .form-leite label { width: 100%; display: flex; flex-direction: column; gap: 5px; }
+  .form-leite label input, .form-leite label select { width: 100%; }
+  .leite-editar-total { display: flex; flex-direction: row; align-items: center; }
+  .form-leite-preco { flex-direction: column; align-items: stretch; }
+
+  /* ---------- Gado ---------- */
+  #pagina-gado .barra-acoes .btn { font-size: .84rem; }
+
+  /* ---------- Manutenção: campos empilhados ---------- */
+  .form-manutencao .campo-duplo { grid-template-columns: minmax(0, 1fr) !important; }
+  .grade-manutencao h3 { font-size: .95rem; }
+
+  /* ---------- Gráficos legíveis ---------- */
+  .grafico-card { height: 300px; }
+  .grafico-card canvas { font-size: .8rem; }
+  #pagina-resultados .grafico-card { height: 320px; }
+
+  /* ---------- Contraste: textos cinza e placeholders ---------- */
+  .linha-item .info small, .atualizado-em, .secao-manutencao-titulo > span,
+  .campo-dica, .armaz-info span, #lista-checklist p,
+  .gerenciamento-dados p, .tabela-card tbody tr td[colspan] { color: #55655b; }
+  input::placeholder, textarea::placeholder { color: #7d8a80; opacity: 1; }
+  .card-resumo .detalhe { color: #55655b; }
+  .leite-calculado { display: inline-block; margin-left: 4px; background: #e8f2e7; color: #245c32; font-size: .68rem; font-weight: 700; }
+
+  /* ---------- Dashboard: previsão de caixa ---------- */
+  .previsao-semana { padding: 10px; }
+  .previsao-semana-fluxo { flex-direction: column; gap: 4px; }
+
+  /* ---------- Ajustes finos ---------- */
+  /* meses do filtro de período (Home/Resultados) com fonte legível */
+  #filtro-mes, #filtro-ano, #home-periodo-select { font-size: .8rem !important; }
+  /* rótulos e apoios da Home com contraste reforçado */
+  #pagina-home .home-cartao small,
+  #pagina-home .home-cartao-apoio,
+  #pagina-home .home-cartao-unidade { color: #33452f; font-weight: 600; }
+  /* botão + nunca cobre o último cartão: fica no fluxo, acima dos cartões */
+  .home-fab { position: static !important; margin: 0 0 10px auto; }
+  /* Leite: histórico cabe sem rolagem lateral — vira cartões empilhados */
+  .leite-preco-destaque { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .leite-preco-grande { font-size: 1.7rem; }
+  .leite-grafico-wrap { height: 220px; margin-bottom: 8px; }
+  .leite-grafico-wrap canvas { font-size: .78rem; }
+  #pagina-leite .card { padding-bottom: 16px; }
+  body[data-pagina="leite"] .mobile-nav { box-shadow: 0 -4px 14px rgba(13,36,25,.12); }
+  #pagina-leite .principal { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  #pagina-leite .tabela-card { overflow-x: visible; }
+  #tabela-leite, #tabela-leite tbody, #tabela-leite tr, #tabela-leite td { min-width: 0 !important; }
+  #tabela-leite thead { display: none; }
+  #tabela-leite tbody { display: block; width: 100%; }
+  #tabela-leite tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    margin: 10px 0;
+    padding: 10px 12px;
+    border: 1px solid #e3e9df;
+    border-radius: 12px;
+    background: #fff;
+  }
+  #tabela-leite tbody td { display: block; padding: 2px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  #tabela-leite tbody td:nth-child(1) { font-weight: 700; grid-column: 1; }
+  #tabela-leite tbody td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; }
+  #tabela-leite tbody td:nth-child(3)::before { content: "Preço/L: "; color: #55655b; font-size: .74rem; font-weight: 700; }
+  #tabela-leite tbody td:nth-child(4)::before { content: "Litros: "; color: #55655b; font-size: .74rem; font-weight: 700; }
+  #tabela-leite tbody td:nth-child(5) { grid-column: 1 / -1; }
+  #tabela-leite tbody td[colspan] { grid-column: 1 / -1; text-align: center; }
+  #tabela-leite tbody td[colspan]::before { content: none; }
+  #tabela-leite tbody td .acoes-linha .btn { min-height: 44px; padding: 8px 14px; font-weight: 700; }
+  #tabela-leite tbody td .acoes-linha .btn:not(.btn-perigo) { background: #fff; color: #24563a; border: 1.5px solid #9db8a4; }
+}
+
+/* Consolidação mobile 390px: cabeçalho, grades, filtros e gráficos compactos. */
+.home-mobile-intro { display: contents; }
+.filtros-transacoes { display: contents; }
+@media (max-width: 600px) {
+  body[data-pagina="home"] .topo .home-boas-vindas-desktop { display: none !important; }
+  body[data-pagina="home"] .home-mobile-intro .home-boas-vindas { display: grid !important; }
+  .filtros-transacoes { display: contents; }
+}
+@media (max-width: 600px) {
+  .principal {
+    padding: 8px 10px calc(104px + env(safe-area-inset-bottom)) !important;
+  }
+  .topo,
+  body[data-pagina="home"] .topo {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 40;
+    display: grid !important;
+    grid-template-columns: 44px minmax(0, 1fr) 132px !important;
+    grid-template-areas: "menu titulo periodo" !important;
+    align-items: center;
+    min-height: 56px;
+    max-height: 64px;
+    margin: 0 -10px;
+    padding: 6px 10px !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: 0 4px 12px rgba(20,54,38,.16);
+  }
+  .topo::before,
+  .topo::after,
+  body[data-pagina="home"] .topo::before,
+  body[data-pagina="home"] .topo::after,
+  #titulo-pagina::before,
+  body[data-pagina="home"] #titulo-pagina::before {
+    display: none !important;
+  }
+  #btn-menu,
+  body[data-pagina="home"] #btn-menu {
+    grid-area: menu;
+    width: 44px;
+    height: 44px;
+  }
+  #titulo-pagina,
+  body[data-pagina="home"] #titulo-pagina {
+    grid-area: titulo;
+    min-width: 0;
+    overflow: visible;
+    font-size: .78rem !important;
+    white-space: nowrap;
+  }
+  body:not([data-pagina="home"]) .topo #titulo-pagina {
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .ola,
+  .home-boas-vindas,
+  body[data-pagina="home"] .home-boas-vindas,
+  body[data-pagina="home"] .ola,
+  .home-avatar,
+  body[data-pagina="home"] .home-avatar {
+    display: none !important;
+  }
+  .home-periodo,
+  body[data-pagina="home"] .home-periodo {
+    grid-area: periodo;
+    display: flex !important;
+      width: 144px;
+    height: 44px;
+    align-items: center;
+    justify-self: end;
+      gap: 0;
+      padding: 0 3px;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 11px;
+      background: rgba(255,255,255,.08);
+  }
+  .home-periodo button {
+      min-height: 44px;
+      border: 0;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+  }
+  .home-periodo button,
+  body[data-pagina="home"] .home-periodo button {
+      min-width: 44px;
+  }
+  .home-periodo #home-mes-anterior,
+  .home-periodo #home-mes-proximo {
+      display: none;
+  }
+  body[data-pagina="home"] #home-periodo-abrir,
+  #home-periodo-abrir {
+      flex: 1 1 auto;
+      max-width: none;
+      overflow: visible;
+      font-size: .68rem !important;
+      width: 100%;
+  }
+  body[data-pagina="home"] #home-periodo-abrir span,
+  #home-periodo-abrir span {
+      max-width: none;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .home-mobile-intro {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .home-mobile-intro .home-boas-vindas {
+      display: grid !important;
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 1px;
+      padding: 0;
+    }
+    body[data-pagina="home"] .home-mobile-intro .home-boas-vindas {
+      display: grid !important;
+    }
+    .home-mobile-intro .home-boas-vindas strong,
+    body[data-pagina="home"] .home-mobile-intro .home-boas-vindas strong {
+      overflow: hidden;
+      color: #234b34;
+      font-size: .82rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .home-mobile-intro .home-boas-vindas span,
+    body[data-pagina="home"] .home-mobile-intro .home-boas-vindas span {
+      overflow: hidden;
+      color: #52665a;
+      font-size: .68rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .home-mobile-intro .home-fab {
+      min-height: 38px;
+      margin: 0;
+      padding: 6px 10px;
+      flex: 0 0 auto;
+    }
+    .home-mobile-intro .home-fab svg {
+      width: 18px;
+      height: 18px;
+    }
+    .home-mobile-intro .home-fab-label { font-size: .72rem; }
+    .pagina.ativo { scroll-margin-top: 68px; }
+    .pagina.ativo > .topo, .pagina.ativo > h2, .pagina.ativo > h3 { scroll-margin-top: 64px; }
+    .pagina > .card { min-width: 0; }
+    .mobile-nav-item span { font-size: .6rem !important; }
+    .mobile-nav-menu { gap: 1px !important; }
+    .mobile-nav-menu #mobile-nav-page {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      color: #f0d483;
+      font-size: .56rem;
+      font-weight: 700;
+      line-height: 1;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mobile-nav-menu #mobile-nav-page[hidden] { display: none; }
+    .mobile-nav-novo {
+      min-height: 56px !important;
+      margin: 0;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+    .mobile-nav-novo.ativo { color: #e6cf8c !important; background: rgba(116,198,157,.17) !important; }
+    #app:not([hidden]) > .mobile-nav {
+      min-height: 66px;
+      padding-top: 5px;
+    }
+
+    #pagina-relatorios .tabela-card {
+      display: block;
+      padding: 12px;
+      overflow: visible !important;
+      scroll-margin-top: 68px;
+    }
+    #pagina-relatorios .tabela-card > h3 { margin: 0 0 10px; padding: 0; scroll-margin-top: 68px; }
+    #pagina-relatorios #tabela-rel {
+      display: block;
+      width: 100% !important;
+      table-layout: auto !important;
+    }
+    #pagina-relatorios #tabela-rel tbody { display: block; width: 100%; }
+    #pagina-relatorios #tabela-rel tbody tr {
+      display: grid !important;
+      width: 100%;
+      grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+      gap: 7px 10px;
+      margin: 0 0 9px;
+      padding: 10px;
+      border: 1px solid #e3e9df;
+      border-radius: 11px;
+      background: #fff;
+    }
+    #pagina-relatorios #tabela-rel tbody td {
+      display: block;
+      width: auto !important;
+      min-width: 0;
+      padding: 2px 0;
+      border: 0;
+      white-space: normal !important;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+    }
+    #pagina-relatorios #tabela-rel tbody td:last-child {
+      grid-column: 1 / -1;
+      text-align: left;
+    }
+    #pagina-relatorios #tabela-rel tbody td[colspan] { grid-column: 1 / -1; }
+    #pagina-relatorios #tabela-rel tbody td[colspan]::before { content: none; }
+    #pagina-relatorios #tabela-rel tbody td::before {
+      display: block;
+      margin-bottom: 2px;
+      color: #55655b;
+      font-size: .63rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+    }
+    #pagina-relatorios #tabela-rel tbody td:nth-child(1)::before { content: "Data"; }
+    #pagina-relatorios #tabela-rel tbody td:nth-child(2)::before { content: "Descrição"; }
+    #pagina-relatorios #tabela-rel tbody td:nth-child(3)::before { content: "Categoria"; }
+    #pagina-relatorios #tabela-rel tbody td:nth-child(4)::before { content: "Tipo"; }
+    #pagina-relatorios #tabela-rel tbody td:nth-child(5)::before { content: "Valor"; }
+    #pagina-relatorios #tabela-rel tbody tr:has(td[colspan]) { display: block !important; }
+
+    #pagina-transacoes .transacao-card-acoes { gap: 5px; }
+    #pagina-transacoes .transacao-card-acoes button {
+      display: flex;
+      width: auto;
+      min-width: 64px;
+      min-height: 44px;
+      height: 44px;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 0 7px;
+      font-size: .66rem;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    #pagina-transacoes .transacao-card-acoes button:nth-child(2) { min-width: 78px; }
+    #pagina-transacoes .transacao-card-acoes button span:last-child { display: inline; }
+
+    #pagina-planejamento .sub-abas { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #pagina-planejamento .sub-abas button {
+      min-height: 46px;
+      padding: 7px 4px !important;
+      font-size: .72rem !important;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #pagina-planejamento .campo-com-label,
+    #pagina-planejamento .form-linha > .campo-com-label { display: flex; }
+    dialog:not(.modal-pasto) label,
+    dialog:not(.modal-pasto) .campo-com-label {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      color: #405548;
+      font-size: .82rem;
+      font-weight: 700;
+    }
+
+    #pagina-checklist > .barra-acoes {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 9px;
+    }
+    #pagina-checklist #form-checklist { width: 100%; }
+    #pagina-checklist #form-checklist .checklist-nova-tarefa {
+      display: flex;
+      width: 100%;
+      min-width: 0;
+      flex-direction: column;
+      gap: 5px;
+      color: #405548;
+      font-size: .82rem;
+      font-weight: 700;
+    }
+    #pagina-checklist #form-checklist .checklist-nova-tarefa input { width: 100%; }
+    #pagina-checklist #btn-apagar-checklist {
+      width: fit-content !important;
+      min-width: 0;
+      min-height: 36px;
+      align-self: flex-end;
+      padding: 6px 10px;
+      border: 1px solid #b65b55;
+      border-radius: 9px;
+      background: #fff;
+      color: #9c302b;
+      font-size: .74rem;
+    }
+
+    .estado-vazio {
+      display: flex;
+      min-height: 0;
+      align-items: center;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 5px;
+      color: #334b3b;
+      text-align: center;
+    }
+    .estado-vazio > span { color: #55655b; font-size: .78rem; line-height: 1.35; }
+    .estado-vazio-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+    .estado-vazio .btn,
+    .estado-vazio-acoes .btn { width: auto !important; min-height: 40px; padding: 7px 10px; font-size: .76rem; }
+    .estado-vazio td { white-space: normal !important; }
+    #pagina-resultados .grafico-card { overflow: visible; }
+    #pagina-resultados .grafico-card canvas { max-width: calc(100% - 12px) !important; margin: 0 6px; }
+  }
+  .topo .filtros-periodo,
+  body[data-pagina="home"] .topo .filtros-periodo {
+    display: none !important;
+  }
+  body:not([data-pagina="home"]) .topo.periodo-aberto {
+    overflow: visible !important;
+  }
+  body:not([data-pagina="home"]) .topo.periodo-aberto .filtros-periodo {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 6px);
+    right: 10px;
+    display: grid !important;
+    grid-template-columns: minmax(0,1.3fr) minmax(72px,.8fr);
+    gap: 8px;
+    width: min(94vw, 290px);
+    padding: 10px;
+    border: 1px solid #dce6dc;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(15,41,27,.18);
+  }
+  body:not([data-pagina="home"]) .topo.periodo-aberto .filtros-periodo select {
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid #cbd8ce;
+    border-radius: 9px;
+    background: #fff;
+    color: #1b4332;
+    font-size: .8rem;
+  }
+  body[data-pagina="home"] .topo.periodo-aberto .filtros-periodo {
+    top: 58px;
+  }
+
+  #app > .mobile-nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+  .mobile-nav-item { min-height: 56px !important; }
+
+  #pagina-dashboard .hero-dashboard,
+  #pagina-dashboard .hero-paisagem,
+  #pagina-dashboard .dashboard-notas { display: none !important; }
+  #pagina-dashboard #cards-resumo,
+  #pagina-dashboard .dashboard-kpis,
+  .cards:not(.dashboard-kpis),
+  #pagina-gado .cards,
+  #pagina-leite .cards,
+  #pagina-silagem .cards,
+  #pagina-equipamentos .cards,
+  #pagina-relatorios .cards,
+  #pagina-contas .cards,
+  #pagina-resultados .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  #pagina-dashboard .kpi-rebanho { grid-column: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto; }
+  #pagina-dashboard .kpi-rebanho .kpi-topo,
+  #pagina-dashboard .kpi-rebanho .valor,
+  #pagina-dashboard .kpi-rebanho .detalhe { grid-column: 1; grid-row: auto; border-left: 0; text-align: left; }
+
+  #pagina-relatorios .grade-graficos { grid-template-columns: minmax(0,1fr) !important; }
+  #pagina-relatorios .grafico-card { height: 286px; margin-inline: 0; padding: 14px 10px; }
+  #pagina-relatorios .grafico-card canvas { width: calc(100% - 8px) !important; max-width: 100%; margin-inline: 4px; }
+  #pagina-relatorios #tabela-rel tbody tr { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  @media (max-width: 600px) {
+    #pagina-resultados .grafico-card { width: 100%; margin-inline: 0; height: 300px; padding: 14px 10px; }
+    #pagina-resultados .grafico-card canvas { width: calc(100% - 8px) !important; max-width: 100%; margin-inline: 4px; }
+  }
+  .grafico-card h3 { margin-inline: 4px; font-size: .92rem; }
+
+  #pagina-transacoes > .barra-acoes {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  #pagina-transacoes #busca-trans { grid-column: 1 / -1; }
+  #pagina-transacoes #btn-filtros-trans { grid-column: 1; }
+  #pagina-transacoes #filtros-transacoes {
+    display: none;
+    grid-column: 1 / -1;
+  }
+  #pagina-transacoes #filtros-transacoes.aberto {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  #pagina-transacoes #filtros-transacoes select,
+  #pagina-transacoes #filtros-transacoes button { width: 100%; }
+  #pagina-transacoes #filtro-cat-trans { grid-column: 1 / -1; }
+  #pagina-transacoes #btn-limpar-filtros-trans { grid-column: 1 / -1; }
+  #pagina-transacoes .transacao-card-acoes button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .sub-abas {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    overflow: visible !important;
+  }
+  .sub-abas button {
+    flex: none !important;
+    width: 100%;
+  }
+  #pagina-gado .sub-abas,
+  #pagina-checklist .sub-abas { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #pagina-planejamento .sub-abas { grid-template-columns: repeat(3,minmax(0,1fr)); }
+
+  #pagina-checklist > .barra-acoes {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  #pagina-checklist #form-checklist {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 8px;
+    width: 100%;
+  }
+  #pagina-checklist #form-checklist input,
+  #pagina-checklist #form-checklist button { min-height: 44px; }
+  #pagina-checklist #btn-apagar-checklist {
+    align-self: flex-end;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: .8rem;
+  }
+  .estado-vazio .btn { min-height: 44px; }
+
+  .campo-com-label,
+  .form-leite label,
+  dialog label {
+    color: #405548;
+  }
+  input, select, textarea { font-size: 16px; }
+  input[type="date"] { min-height: 46px; }
+  [data-num-format], [inputmode="decimal"] { text-align: left; }
+
+  .lista-vazia,
+  .tabela-card tbody td[colspan],
+  #lista-checklist > p,
+  #lista-gado-vazio,
+  #lista-silagem-vazia,
+  #lista-manutencoes-vazia {
+    min-height: 54px;
+  }
+  .linha-item .info small,
+  .atualizado-em,
+  .secao-manutencao-titulo > span,
+  .campo-dica,
+  .armaz-info span,
+  #lista-checklist p,
+  .gerenciamento-dados p,
+  .tabela-card tbody tr td[colspan] { color: #55655b !important; }
+  body [hidden],
+  body .pagina [hidden] { display: none !important; }
+}

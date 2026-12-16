@@ -26,7 +26,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
   });
   server = await start(0);
   let base = `http://127.0.0.1:${server.address().port}`;
-  let token, cookie, recCat, desCat, transaction, pending, maintenanceEquipmentId;
+  let token, cookie, recCat, milkCat, desCat, transaction, pending, maintenanceEquipmentId;
   const call = async (path, method = 'GET', body, auth = token) => {
     const r = await fetch(base + path, { method, headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = r.headers.get('content-type')?.includes('application/json') ? await r.json() : await r.text();
@@ -48,6 +48,8 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/api/auth/login','POST',{ username: 'review_admin', password: 'incorreta' })).status,401);
     const r = await call('/api/auth/login','POST',{ username: process.env.SEED_USERNAME,password: process.env.SEED_PASSWORD });
     assert.equal(r.status,200); token=r.data.token; cookie=r.headers.get('set-cookie').split(';')[0];
+    const precoInicial=await pool.query("SELECT p.preco_litro::float FROM leite_precos p JOIN usuarios u ON u.id=p.usuario_id WHERE u.username=$1 AND p.vigencia<=(now() AT TIME ZONE 'America/Sao_Paulo')::date ORDER BY p.vigencia DESC LIMIT 1",[process.env.SEED_USERNAME]);
+    assert.equal(precoInicial.rows[0]?.preco_litro,4);
     assert.match(r.headers.get('set-cookie'),/HttpOnly/); assert.match(r.headers.get('set-cookie'),/SameSite=Strict/);
     assert.equal(r.data.usuario.nome,'Jessica');
     assert.equal((await call('/api/auth/me')).data.usuario.username,'review_admin');
@@ -58,7 +60,10 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/api/auth/me','GET',undefined,'invalido')).status,401);
   });
   await t.test('categorias, CRUD, datas e validação de entradas', async () => {
-    const cats=(await call('/api/planejamento/categorias')).data; recCat=cats.find(c=>c.tipo==='receita').id; desCat=cats.find(c=>c.tipo==='despesa').id;
+    const cats=(await call('/api/planejamento/categorias')).data;
+    recCat=cats.find(c=>c.tipo==='receita'&&c.nome.trim().toLowerCase()!=='leite').id;
+    milkCat=cats.find(c=>c.tipo==='receita'&&c.nome.trim().toLowerCase()==='leite').id;
+    desCat=cats.find(c=>c.tipo==='despesa').id;
     for (const extra of [{ valor: 'Infinity' }, { valor: -1 }, { descricao: ' ' }, { descricao: {} }, { data: '2026-02-30' }, { categoria_id: desCat }, { status: 'inventado' }, { observacoes: {} }]) assert.equal((await call('/api/transacoes','POST',movement(extra))).status,400,JSON.stringify(extra));
     const created=await call('/api/transacoes','POST',movement()); assert.equal(created.status,201); transaction=created.data;
     assert.equal(transaction.valor,1000.1); assert.equal(transaction.data,'2026-11-04');
@@ -133,6 +138,51 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/transacoes/'+paga.transacao_id)).status,404);
     assert.equal((await call('/api/contas-pagar/'+c.data.id,'DELETE')).status,200);
   });
+  await t.test('contas parceladas: fornecedor opcional, prévia, pagamento acima da parcela e excesso bloqueado', async () => {
+    const criada=await call('/api/contas-pagar','POST',{titulo:'Conta Muse A1-A5',valor_total:597,parcelas:3,primeiro_vencimento:'2026-12-15'});
+    assert.equal(criada.status,201);
+    let list=(await call('/api/contas-pagar')).data.contas;
+    let conta=list.find(x=>x.id===criada.data.id);
+    assert.equal(conta.local,null);
+    const primeira=conta.parcelas[0];
+
+    const previaEdicao=await call('/api/contas-pagar/parcela/'+primeira.id+'/previsao-edicao','POST',{valor:219,vencimento:'2026-12-15',redistribuir:true});
+    assert.equal(previaEdicao.status,200);
+    assert.deepEqual(previaEdicao.data.depois.map(p=>p.valor),[219,179,199]);
+    assert.equal(previaEdicao.data.total_novo,597);
+
+    const edicao=await call('/api/contas-pagar/parcela/'+primeira.id+'/editar','PATCH',{valor:219,vencimento:'2026-12-15',redistribuir:true,motivo:'Teste Muse'});
+    assert.equal(edicao.status,200);
+
+    const previaPagamento=await call('/api/contas-pagar/parcela/'+primeira.id+'/previsao-pagamento','POST',{valor:250});
+    assert.equal(previaPagamento.status,200);
+    assert.equal(previaPagamento.data.restante_conta,347);
+    assert.equal(previaPagamento.data.confirmar_excesso,false);
+
+    const pagamento=await call('/api/contas-pagar/parcela/'+primeira.id+'/pagar','PATCH',{valor:250,paga_em:'2026-12-15',forma:'pix'});
+    assert.equal(pagamento.status,200);
+    list=(await call('/api/contas-pagar')).data.contas;
+    conta=list.find(x=>x.id===criada.data.id);
+    assert.equal(conta.pago,250);
+    assert.equal(conta.falta,347);
+    assert.equal(conta.parcelas.filter(p=>p.paga).length,1);
+    assert.deepEqual(conta.parcelas.map(p=>p.saldo),[0,148,199]);
+
+    const excesso=await call('/api/contas-pagar/parcela/'+conta.parcelas[1].id+'/previsao-pagamento','POST',{valor:700});
+    assert.equal(excesso.status,200);
+    assert.equal(excesso.data.confirmar_excesso,true);
+    assert.equal(excesso.data.excedente,353);
+    const tentativa=await call('/api/contas-pagar/parcela/'+conta.parcelas[1].id+'/pagar','PATCH',{valor:700,paga_em:'2026-12-15'});
+    assert.equal(tentativa.status,409);
+
+    const historico=await call('/api/contas-pagar/'+criada.data.id+'/historico');
+    assert.equal(historico.status,200);
+    assert.ok(historico.data.historico.some(h=>h.tipo==='edicao'));
+    assert.ok(historico.data.historico.some(h=>h.tipo==='abatimento'));
+
+    assert.equal((await call('/api/contas-pagar/parcela/'+primeira.id+'/estornar','PATCH')).status,200);
+    assert.equal((await call('/api/contas-pagar/'+criada.data.id,'DELETE')).status,200);
+  });
   await t.test('gado idempotente, silagem serializada e checklist preservado', async () => {
     // inventário inicial: 3 cabeças sem local, para permitir venda e testar a trava de saldo
     const entrada=(await call('/gado','POST',{tipo:'entrada',descricao:'Inventário teste',quantidade:3,data:'2026-11-15'}));
@@ -160,7 +210,8 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal(alertaSilagem.estoque_kg,250); assert.equal(alertaSilagem.estoque_minimo_kg,300);
     assert.equal((await call('/api/silagem/estoque-minimo','PUT',{estoque_minimo_kg:0})).status,200);
     assert.ok(!(await call('/api/lembretes')).data.lembretes.some(item=>item.tipo==='silagem'));
-    assert.equal((await call('/api/silagem/'+estoque.data.id,'DELETE')).status,409);
+    assert.equal((await call('/api/silagem/'+estoque.data.id,'DELETE')).status,409); // sem confirmação
+    assert.equal((await call('/api/silagem/'+estoque.data.id+'?confirmar=1','DELETE')).status,200); // com confirmação, registrado no histórico
     const item=(await call('/api/checklist','POST',{titulo:'Histórico permanente'})).data;
     await pool.query("UPDATE checklist SET feito=true, feito_em=now()-interval '3 days', expira_em=now()-interval '2 days' WHERE id=$1",[item.id]);
     // item arquivado há mais de 1 dia é apagado na primeira listagem (promessa da UI)
@@ -269,7 +320,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
       equipamento_id:maintenanceEquipmentId,titulo:'Não agendar arquivado',tipo:'preventiva',data_prevista:deslocar(2)
     })).status,404);
     assert.equal((await call('/api/equipamentos')).data.equipamentos.find(e=>e.id===maintenanceEquipmentId).ativo,false);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM manutencoes_equipamentos WHERE usuario_id=$1 AND equipamento_id=$2',[owner.id,maintenanceEquipmentId])).rows[0].n,3);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM manutencoes_equipamentos WHERE usuario_id=$1 AND equipamento_id=$2',[owner.id,maintenanceEquipmentId])).rows[0].n,2);
   });
 
   await t.test('lembretes de contas e prazos próximos ou vencidos', async () => {
@@ -430,6 +481,103 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.deepEqual((await pool.query('SELECT count(*)::int AS n, sum(valor)::text AS total FROM transacoes')).rows[0],before);
     assert.equal((await pool.query('SELECT nome FROM usuarios WHERE username=$1', [process.env.SEED_USERNAME])).rows[0].nome,'Jessica');
     assert.equal((await call('/api/transacoes/'+transaction.id)).data.descricao,'Venda editada');
+  });
+  await t.test('Leite sincroniza transações, preço histórico e litros calculados', async()=>{
+    const { rows:[owner] }=await pool.query("SELECT id,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS hoje FROM usuarios WHERE username=$1",[process.env.SEED_USERNAME]);
+    const hoje=owner.hoje, amanha=new Date(Date.parse(`${hoje}T00:00:00Z`)+86400000).toISOString().slice(0,10);
+    const ano=Number(hoje.slice(0,4)),mes=Number(hoje.slice(5,7)),inicioMes=`${hoje.slice(0,8)}01`;
+    const inicioSemana=new Date(Date.parse(`${hoje}T00:00:00Z`)-6*86400000).toISOString().slice(0,10);
+    const ids=[],precos=[];
+    const leche=(path,method,body)=>call('/api/leite'+path,method,body);
+    try {
+      const { rows:[precoAtual] }=await pool.query('SELECT id,preco_litro::float FROM leite_precos WHERE usuario_id=$1 AND vigencia<=$2 ORDER BY vigencia DESC LIMIT 1',[owner.id,hoje]);
+      assert.equal(precoAtual.preco_litro,4);
+
+      const semPreco=await call('/api/transacoes','POST',movement({categoria_id:milkCat,descricao:'Leite sem preço não salva',valor:400,data:'1900-01-01'}));
+      assert.equal(semPreco.status,400);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM transacoes WHERE descricao='Leite sem preço não salva'")).rows[0].n,0);
+
+      const legado=(await pool.query(`INSERT INTO transacoes(usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento)
+        VALUES($1,'receita',$2,'Leite legado sem preço',100,'1900-01-02','pago','dinheiro') RETURNING id`,[owner.id,milkCat])).rows[0];
+      ids.push(legado.id);
+      const antesPreco=(await leche(`?de=${hoje}&ate=${hoje}`)).data;
+      assert.ok(antesPreco.sem_preco.some(item=>item.transacao_id===legado.id));
+      const precoAntigo=await leche('/precos','POST',{preco_litro:4,vigencia:'1900-01-01'});
+      assert.equal(precoAntigo.status,201);precos.push(precoAntigo.data.id);
+      const legadoIncluido=(await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.find(item=>item.transacao_id===legado.id);
+      assert.equal(legadoIncluido.litros,25);
+      assert.equal(legadoIncluido.litros_calculados,true);
+
+      const qs=new URLSearchParams({ano:String(ano),mes:String(mes)});
+      const [dashAntes,relAntes,resAntes]=await Promise.all([
+        call('/api/dashboard?'+qs),call('/api/relatorios?'+qs),call('/api/resultados?'+qs)
+      ]);
+      const criada=await call('/api/transacoes','POST',movement({categoria_id:milkCat,descricao:'Teste parte 12 valor em Lançamentos',valor:400,data:hoje}));
+      assert.equal(criada.status,201);ids.push(criada.data.id);
+      const leiteHoje=(await leche(`?de=${hoje}&ate=${hoje}`)).data;
+      const vendaLancamento=leiteHoje.vendas.find(item=>item.transacao_id===criada.data.id);
+      assert.equal(vendaLancamento.litros,100);
+      assert.equal(vendaLancamento.litros_calculados,true);
+      assert.equal(leiteHoje.resumo.litros_vendidos,100);
+      assert.equal(leiteHoje.resumo.valor_recebido,400);
+      const leiteSemana=(await leche(`?de=${inicioSemana}&ate=${hoje}`)).data;
+      const leiteMes=(await leche(`?de=${inicioMes}&ate=${hoje}`)).data;
+      assert.equal(leiteSemana.resumo.litros_vendidos,100);
+      assert.equal(leiteMes.resumo.valor_recebido,400);
+      const [dashDepois,relDepois,resDepois]=await Promise.all([
+        call('/api/dashboard?'+qs),call('/api/relatorios?'+qs),call('/api/resultados?'+qs)
+      ]);
+      assert.equal(dashDepois.data.resumo.receitas-dashAntes.data.resumo.receitas,400);
+      assert.equal(relDepois.data.resumo.receitas-relAntes.data.resumo.receitas,400);
+      assert.equal(resDepois.data.resumoPeriodo.receitas-resAntes.data.resumoPeriodo.receitas,400);
+
+      const vendaPorValor=await leche('/vendas','POST',{litros:null,valor:410,preco_litro:4,data:hoje,status:'pago',forma_pagamento:'pix'});
+      assert.equal(vendaPorValor.status,201);ids.push(vendaPorValor.data.transacao_id);
+      assert.equal(vendaPorValor.data.litros,102.5);
+      assert.equal((await call('/api/transacoes/'+vendaPorValor.data.transacao_id)).data.valor,410);
+      const edicaoLeite=await leche('/vendas/'+vendaPorValor.data.id,'PUT',{
+        litros:null,valor:500,litros_calculados:true,preco_litro:4,data:hoje,status:'pago',forma_pagamento:'pix'
+      });
+      assert.equal(edicaoLeite.status,200);
+      assert.equal((await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.find(item=>item.transacao_id===vendaPorValor.data.transacao_id).litros,125);
+
+      const mudanca=await call('/api/transacoes/'+criada.data.id,'PUT',movement({categoria_id:recCat,descricao:'Leite saiu da categoria',valor:400,data:hoje}));
+      assert.equal(mudanca.status,200);
+      assert.ok(!(await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.some(item=>item.transacao_id===criada.data.id));
+      const voltou=await call('/api/transacoes/'+criada.data.id,'PUT',movement({categoria_id:milkCat,descricao:'Leite voltou para categoria',valor:500,data:hoje}));
+      assert.equal(voltou.status,200);
+      assert.equal((await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.find(item=>item.transacao_id===criada.data.id).litros,125);
+
+      const manual=await leche('/vendas','POST',{litros:50,valor:200,preco_litro:4,data:hoje,status:'pago',forma_pagamento:'dinheiro'});
+      assert.equal(manual.status,201);ids.push(manual.data.transacao_id);
+      const manualEditado=await call('/api/transacoes/'+manual.data.transacao_id,'PUT',movement({categoria_id:milkCat,descricao:'Venda manual editada',valor:300,data:hoje}));
+      assert.equal(manualEditado.status,200);
+      const manualPersistido=(await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.find(item=>item.transacao_id===manual.data.transacao_id);
+      assert.equal(manualPersistido.litros,50);
+      assert.equal(manualPersistido.litros_calculados,false);
+      assert.equal(manualPersistido.valor,300);
+
+      const precoProgramado=await leche('/precos','POST',{preco_litro:5,vigencia:amanha});
+      assert.equal(precoProgramado.status,201);precos.push(precoProgramado.data.id);
+      const vendaProgramada=await call('/api/transacoes','POST',movement({categoria_id:milkCat,descricao:'Leite preço futuro',valor:500,data:amanha}));
+      assert.equal(vendaProgramada.status,201);ids.push(vendaProgramada.data.id);
+      let programada=(await leche(`?de=${amanha}&ate=${amanha}`)).data.vendas.find(item=>item.transacao_id===vendaProgramada.data.id);
+      assert.equal(programada.litros,100);
+      assert.equal(programada.preco_litro,5);
+      const corrigido=await leche('/precos/'+precoProgramado.data.id,'PUT',{preco_litro:10,vigencia:amanha});
+      assert.equal(corrigido.status,200);
+      programada=(await leche(`?de=${amanha}&ate=${amanha}`)).data.vendas.find(item=>item.transacao_id===vendaProgramada.data.id);
+      assert.equal(programada.litros,50);
+
+      assert.equal((await call('/api/transacoes/'+criada.data.id,'DELETE')).status,200);
+      assert.equal((await call('/api/transacoes/'+criada.data.id)).status,404);
+      assert.ok(!(await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.some(item=>item.transacao_id===criada.data.id));
+      assert.equal((await leche('/vendas/'+vendaPorValor.data.id,'DELETE')).status,200);
+      assert.equal((await call('/api/transacoes/'+vendaPorValor.data.transacao_id)).status,404);
+    } finally {
+      if(ids.length) await pool.query('DELETE FROM transacoes WHERE id=ANY($1::int[]) AND usuario_id=$2',[ids,owner.id]);
+      if(precos.length) await pool.query('DELETE FROM leite_precos WHERE id=ANY($1::int[]) AND usuario_id=$2',[precos,owner.id]);
+    }
   });
   await t.test('navegador: login, dashboard, lançamento, edição, gráficos e responsividade',{skip:!process.env.TEST_BROWSER},async()=>{
     const { chromium }=require('playwright-core'); const fs=require('fs');

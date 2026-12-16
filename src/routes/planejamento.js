@@ -42,7 +42,7 @@ router.use(async (req,res,next) => {
 
 // ---------- Categorias ----------
 router.get('/categorias', async (req, res) => {
-  const { rows } = await pool.query('SELECT * FROM categorias ORDER BY tipo, nome');
+  const { rows } = await pool.query('SELECT * FROM categorias ORDER BY sistema DESC, tipo, nome');
   res.json(rows);
 });
 
@@ -62,6 +62,8 @@ router.post('/categorias', async (req, res) => {
 // Update and delete category records.
 router.put('/categorias/:id', async (req, res) => {
   const { nome, tipo, cor } = req.body || {};
+  const { rows: [protegida] } = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND sistema=true', [req.params.id]);
+  if (protegida) return res.status(409).json({ erro: 'A categoria Leite é fixa e não pode ser renomeada.' });
   if (!v.text(nome,80) || (tipo !== undefined && !['receita','despesa'].includes(tipo)) ||
       (cor !== undefined && !/^#[0-9a-f]{6}$/i.test(cor)))
     return res.status(400).json({ erro: 'Informe nome, tipo e cor válidos.' });
@@ -90,6 +92,8 @@ router.put('/categorias/:id', async (req, res) => {
 });
 
 router.delete('/categorias/:id', async (req, res) => {
+  const { rows: [protegida] } = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND sistema=true', [req.params.id]);
+  if (protegida) return res.status(409).json({ erro: 'A categoria Leite é fixa e não pode ser excluída.' });
   const { rowCount } = await pool.query('DELETE FROM categorias WHERE id=$1', [req.params.id]);
   if (!rowCount) return res.status(404).json({ erro: 'Categoria não encontrada.' });
   res.json({ ok: true });

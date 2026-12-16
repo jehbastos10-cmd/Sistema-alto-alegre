@@ -32,6 +32,12 @@ const valorBR = v => {
 };
 function aplicarMascaraNumerica(campo, finalizar = false) {
   if (!campo?.dataset?.numFormat) return;
+  if (campo.value.includes('-')) {
+    campo.setCustomValidity('Valores negativos não são permitidos.');
+    toast('Valores negativos não são permitidos.', true);
+    return;
+  }
+  campo.setCustomValidity('');
   const tipo = campo.dataset.numFormat;
   const casas = tipo === 'moeda' || tipo === 'decimal2' ? 2 : tipo === 'decimal' ? 3 : 0;
   const antes = campo.value.slice(0, campo.selectionStart ?? campo.value.length);
@@ -87,7 +93,11 @@ async function api(caminho, opts = {}) {
   });
   if (res.status === 401 && caminho !== '/auth/login') { sair(); throw new Error('Sessão expirada'); }
   const dados = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(dados.erro || 'Erro na requisição');
+  if (!res.ok) {
+    const erro = new Error(dados.erro || 'Erro na requisição');
+    Object.assign(erro, dados);
+    throw erro;
+  }
   return dados;
 }
 
@@ -171,6 +181,7 @@ function atualizarPerfil() {
   $('#perfil-menu-nome').textContent = usuario?.nome || usuario?.username || 'Usuário';
   $('#perfil-menu-usuario').textContent = usuario?.username ? `@${usuario.username}` : '';
   const foto = usuario?.id ? localStorage.getItem(chaveFotoPerfil()) : null;
+  $('#btn-perfil').classList.toggle('com-foto', Boolean(foto));
   $('#home-avatar-foto').hidden = !foto;
   $('#home-avatar-icone').hidden = Boolean(foto);
   if (foto) $('#home-avatar-foto').src = foto;
@@ -258,7 +269,7 @@ async function criarFotoPerfil(arquivo) {
 }
 
 /* ---------- Navegação ---------- */
-const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento da Fazenda', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', equipamentos: 'Manutenção', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
+const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento da Fazenda', gado: 'Gado & Rebanho', leite: 'Leite', silagem: 'Controle de Silagem', equipamentos: 'Manutenção', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
 function sincronizarNavegacaoMobile(pag) {
   const atalhos = ['home', 'transacoes', 'relatorios'];
   $$('#mobile-nav [data-pagina]').forEach(botao => {
@@ -272,7 +283,17 @@ function sincronizarNavegacaoMobile(pag) {
   menu.classList.toggle('ativo', menuAtivo);
   if (menuAtivo) menu.setAttribute('aria-current', 'page');
   else menu.removeAttribute('aria-current');
+  const paginaAtual = $('#mobile-nav-page');
+  const nomesCurtos = {
+    dashboard: 'Painel', planejamento: 'Planej.', gado: 'Gado', leite: 'Leite',
+    silagem: 'Silagem', equipamentos: 'Manut.', checklist: 'Checklist',
+    contas: 'Contas', resultados: 'Resultados'
+  };
+  paginaAtual.textContent = nomesCurtos[pag] || '';
+  paginaAtual.hidden = !menuAtivo;
+  menu.setAttribute('aria-label', menuAtivo ? `Menu — página atual: ${TITULOS[pag]}` : 'Abrir menu');
 }
+$('#mobile-nav-novo')?.addEventListener('click', () => iniciarWizardTransacao());
 function definirMenuMobileAberto(aberto, restaurarFoco = true) {
   $('#btn-menu').setAttribute('aria-expanded', String(aberto));
   $('#mobile-nav-menu').setAttribute('aria-expanded', String(aberto));
@@ -283,19 +304,35 @@ function definirMenuMobileAberto(aberto, restaurarFoco = true) {
 }
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
+  const paginaAnterior = document.body.dataset.pagina;
+  if (paginaAnterior === 'transacoes' && a.dataset.pagina !== 'transacoes') limparFiltrosTransacoes(false);
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
   a.classList.add('ativo');
   $$('.pagina').forEach(p => p.classList.remove('ativo'));
   const pag = a.dataset.pagina;
   document.body.dataset.pagina = pag;
+  if (pag !== 'leite') {
+    const formLeite = $('#form-leite-preco');
+    if (formLeite) {
+      formLeite.hidden = true;
+      const listaLeite = $('#leite-precos-lista');
+      if (listaLeite) listaLeite.hidden = false;
+      if ($('#leite-preco-editar-id')) $('#leite-preco-editar-id').value = '';
+      if ($('#leite-novo-preco')) $('#leite-novo-preco').value = '';
+      if ($('#leite-vigencia')) $('#leite-vigencia').value = '';
+    }
+  }
   $('#pagina-' + pag).classList.add('ativo');
   $('#titulo-pagina').textContent = pag === 'home' ? 'Fazenda Alto Alegre' : TITULOS[pag];
-  const icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
+  const icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', leite: '🥛', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
   $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
   definirMenuMobileAberto(false);
   sincronizarNavegacaoMobile(pag);
   carregarPagina(pag);
+  if (window.matchMedia('(max-width: 860px)').matches) {
+    requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+  }
 }));
 $$('#mobile-nav [data-pagina]').forEach(botao => botao.addEventListener('click', () => {
   $(`.sidebar nav a[data-pagina="${botao.dataset.pagina}"]`)?.click();
@@ -309,7 +346,7 @@ function carregarPagina(pag) {
   const carregadores = {
     home: carregarHome,
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
-    planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, equipamentos: carregarEquipamentos, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
+    planejamento: carregarPlanejamento, gado: carregarGado, leite: carregarLeite, silagem: carregarSilagem, equipamentos: carregarEquipamentos, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
   };
   const pagina = $('#pagina-' + pag);
   pagina?.setAttribute('aria-busy', 'true');
@@ -329,7 +366,7 @@ function initPeriodo() {
   const selMes = $('#filtro-mes'), selAno = $('#filtro-ano');
   // Sempre inicia no mês e ano atuais (independe de como a última sessão terminou).
   selMes.innerHTML = '<option value="">Ano inteiro</option>' + MESES.map((m, i) => `<option value="${i + 1}" ${i === hoje.getMonth() ? 'selected' : ''}>${m}</option>`).join('');
-  const anos = new Set(Array.from({ length: hoje.getFullYear() - 1900 + 6 }, (_, i) => hoje.getFullYear() + 5 - i));
+  const anos = new Set(Array.from({ length: 11 }, (_, i) => hoje.getFullYear() + 5 - i));
   selAno.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">${a}</option>`).join('');
   selAno.value = String(hoje.getFullYear());
   atualizarPeriodoHome();
@@ -382,6 +419,7 @@ function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'ho
 let homeRequest = 0;
 const ICONES_HOME = {
   gado: '<path d="M3 12V8l3-2h10l4 3v6h-3"/><path d="M7 15h7"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M6 6 4 4m13 2 2-2"/>',
+  leite: '<path d="M12 3v3l3 3v10a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V9l3-3Z"/><path d="M9 13h6"/>',
   silagem: '<path d="M12 21V10"/><path d="M12 14c-5 0-8-3-8-8 5 0 8 3 8 8Zm0 3c0-5 3-8 8-8 0 5-3 8-8 8Z"/>',
   tarefas: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M8 11l2 2 5-5m-5 9h5"/>',
   conta: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v6m8-6v6M4 10h16"/>',
@@ -414,8 +452,12 @@ async function carregarHome() {
   const hora = agora.getHours();
   const saudacao = hora < 6 ? 'Boa madrugada' : hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const nome = (usuario?.nome || usuario?.username || 'produtor').split(' ')[0];
-  $('#home-saudacao').textContent = `${saudacao}, ${nome}.`;
-  $('#home-frase').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
+  const textoSaudacao = `${saudacao}, ${nome}.`;
+  const textoData = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
+  $('#home-saudacao').textContent = textoSaudacao;
+  $('#home-frase').textContent = textoData;
+  $('#home-saudacao-desktop').textContent = textoSaudacao;
+  $('#home-frase-desktop').textContent = textoData;
   $('#pagina-home').classList.add('home-loading');
   $('#home-cartoes').setAttribute('aria-busy', 'true');
   $('#home-cartoes').innerHTML = skeletonsHome();
@@ -459,10 +501,11 @@ async function carregarHome() {
   const receitas = Math.max(0, Number(r.receitas) || 0);
   const despesas = Math.max(0, Number(r.despesas) || 0);
   const totalMovimentado = receitas + despesas;
-  const proporcaoReceitas = totalMovimentado ? receitas / totalMovimentado * 100 : 50;
+  const proporcaoReceitas = totalMovimentado ? receitas / totalMovimentado * 100 : 0;
   $('#home-proporcao-receitas').style.width = `${proporcaoReceitas}%`;
-  $('#home-proporcao-despesas').style.width = `${100 - proporcaoReceitas}%`;
-  $('#home-proporcao').setAttribute('aria-label', `Receitas ${BRL(receitas)}; despesas ${BRL(despesas)}`);
+  $('#home-proporcao-despesas').style.width = `${totalMovimentado ? 100 - proporcaoReceitas : 0}%`;
+  $('#home-proporcao').classList.toggle('vazio', totalMovimentado === 0);
+  $('#home-proporcao').setAttribute('aria-label', totalMovimentado ? `Receitas ${BRL(receitas)}; despesas ${BRL(despesas)}` : 'Sem movimentação');
   $('#home-cartoes').innerHTML = [
     statCardHome({
       icone: 'gado', rotulo: 'Rebanho',
@@ -470,6 +513,12 @@ async function carregarHome() {
       unidade: Number(rebanho) === 1 ? 'cabeça' : 'cabeças',
       detalhe: Number(rebanho) === 0 ? 'Cadastrar rebanho' : locais ? `${locais} ${locais === 1 ? 'local' : 'locais'}` : 'Sem local',
       pagina: 'gado', acao: Number(rebanho) === 0
+    }),
+    statCardHome({
+      icone: 'leite', rotulo: 'Leite',
+      valor: Number(dash.leite?.litros || 0).toLocaleString('pt-BR'), unidade: 'L na semana',
+      detalhe: Number(dash.leite?.a_receber || 0) > 0 ? `${BRL(dash.leite.a_receber)} a receber` : 'Sem vendas a receber',
+      pagina: 'leite', acao: false
     }),
     statCardHome({
       icone: 'silagem', rotulo: 'Silagem', valor: siloKg.toLocaleString('pt-BR'), unidade: 'kg',
@@ -621,6 +670,9 @@ async function carregarDashboard() {
   const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
   window._dashAtualizado = new Date();
   $('#dash-atualizado').textContent = `Atualizado às ${window._dashAtualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  api('/backup-status').then(b => {
+    $('#dash-backup').textContent = b.ultimo_backup ? `Último backup: ${b.ultimo_backup.replace('T', ' ').slice(0, 16)}` : 'Nenhum backup registrado';
+  }).catch(() => {});
 
   $('#cards-resumo').innerHTML = `
     <div class="card card-resumo kpi-card kpi-receitas">
@@ -636,7 +688,7 @@ async function carregarDashboard() {
     <div class="card card-resumo kpi-card kpi-saldo">
       <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM8 21h8"/></svg></span><span class="rotulo">Saldo do período</span></div>
       <div class="valor">${BRL(r.saldo)}</div>
-      <div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div>
+      <div class="detalhe ${r.saldo === 0 ? '' : r.saldo > 0 ? 'pos' : 'neg'}">${r.saldo === 0 ? 'Saldo zerado' : r.saldo > 0 ? 'Saldo positivo' : 'Saldo negativo'}</div>
     </div>
     <div class="card card-resumo dourado kpi-card kpi-pendentes">
       <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="rotulo">Contas pendentes</span></div>
@@ -647,6 +699,11 @@ async function carregarDashboard() {
       <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10 2 7m18 3 2-3M5 10c0-2 2-4 7-4s7 2 7 4v6c0 2-2 3-4 3H9c-2 0-4-1-4-3z"/><path d="M8 12h.01M16 12h.01M9 16h6"/></svg></span><span class="rotulo">Rebanho atual</span></div>
       <div class="valor">${window._rebanhoCache == null ? '…' : window._rebanhoCache < 0 ? 'Pendente' : `${window._rebanhoCache} cabeças`}</div>
       <div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div>
+    </div>
+    <div class="card card-resumo azul kpi-card kpi-leite">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v3l3 3v10a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V9l3-3Z"/><path d="M9 13h6"/></svg></span><span class="rotulo">Leite no período</span></div>
+      <div class="valor">${Number(d.leite?.litros || 0).toLocaleString('pt-BR')} L</div>
+      <div class="detalhe">A receber: ${BRL(d.leite?.a_receber || 0)}</div>
     </div>`;
 
   renderPrevisaoCaixa(previsao);
@@ -743,10 +800,10 @@ const rotuloMes = k => MESES[parseInt(k.slice(5)) - 1].slice(0, 3) + '/' + k.sli
 
 const opcoesGrafico = (escala = true) => ({
   responsive: true, maintainAspectRatio: false,
-  plugins: { legend: { labels: { boxWidth: 14 } } },
+  plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 12, color: '#52665a', font: { size: window.innerWidth < 480 ? 12 : 10, weight: '600' } } } },
   scales: escala ? {
-    x: { ticks: { autoSkip: true, maxTicksLimit: 6, minRotation: 0, maxRotation: 0, padding: 6, font: { size: 10 } } },
-    y: { ticks: { callback: v => 'R$ ' + v.toLocaleString('pt-BR') } }
+    x: { ticks: { autoSkip: false, maxTicksLimit: 12, minRotation: 0, maxRotation: 0, padding: 6, font: { size: window.innerWidth < 480 ? 12 : 10 } } },
+    y: { beginAtZero: true, ticks: { callback: v => 'R$ ' + v.toLocaleString('pt-BR'), font: { size: window.innerWidth < 480 ? 12 : 10 } } }
   } : {}
 });
 
@@ -769,7 +826,7 @@ const opcoesDashboardGrafico = () => ({
     x: {
       grid: { display: false },
       border: { display: false },
-      ticks: { autoSkip: true, maxTicksLimit: 6, minRotation: 0, maxRotation: 0, padding: 10, color: '#78867d', font: { size: 10 } }
+      ticks: { autoSkip: false, maxTicksLimit: 12, minRotation: 0, maxRotation: window.innerWidth < 430 ? 60 : 0, padding: 10, color: '#78867d', font: { size: 10 } }
     },
     y: {
       border: { display: false, dash: [3, 4] },
@@ -779,8 +836,49 @@ const opcoesDashboardGrafico = () => ({
   }
 });
 
+const resultadosRotuloRecente = {
+  id: 'resultados-rotulo-recente',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillStyle = '#263d2e';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    chart.data.datasets.forEach((dataset, datasetIndex) => {
+      let index = dataset.data.length - 1;
+      while (index >= 0 && dataset.data[index] === null) index--;
+      if (index < 0) return;
+      const value = Number(dataset.data[index]);
+      const bar = chart.getDatasetMeta(datasetIndex).data[index];
+      if (!bar || !Number.isFinite(value) || value === 0) return;
+      const { x, y } = bar.getProps(['x', 'y'], true);
+      const label = new Intl.NumberFormat('pt-BR', {
+        style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1
+      }).format(value);
+      ctx.fillText(label, x, value > 0 ? y - 9 : y + 12);
+    });
+    ctx.restore();
+  }
+};
+
+function setGraficoVazio(canvasId, vazio) {
+  const canvas = $('#' + canvasId);
+  if (!canvas) return;
+  canvas.hidden = vazio;
+  let aviso = canvas.parentElement.querySelector('.grafico-vazio');
+  if (!aviso) {
+    aviso = document.createElement('div');
+    aviso.className = 'grafico-vazio';
+    aviso.textContent = 'Sem dados';
+    canvas.parentElement.appendChild(aviso);
+  }
+  aviso.hidden = !vazio;
+}
 function grafLinha(serie) {
   const { chaves, receitas, despesas } = dadosSerie(serie);
+  const vazio = receitas.every(v => v === 0) && despesas.every(v => v === 0);
+  setGraficoVazio('graf-linha', vazio);
   graficos.linha?.destroy();
   graficos.linha = new Chart($('#graf-linha'), {
     type: 'line',
@@ -793,6 +891,8 @@ function grafLinha(serie) {
   });
 }
 function grafCategorias(cats) {
+  const vazio = !cats.length || cats.every(c => Number(c.total) === 0);
+  setGraficoVazio('graf-categorias', vazio);
   graficos.cat?.destroy();
   graficos.cat = new Chart($('#graf-categorias'), {
     type: 'doughnut',
@@ -812,6 +912,7 @@ function grafCategorias(cats) {
 }
 function grafSaldo(serie) {
   const { chaves, saldos } = dadosSerie(serie);
+  setGraficoVazio('graf-saldo', saldos.every(v => v === 0));
   graficos.saldo?.destroy();
   graficos.saldo = new Chart($('#graf-saldo'), {
     type: 'bar',
@@ -855,7 +956,7 @@ function passosTransacao() {
   passos.push(
     { campo: 'data', titulo: 'Em que dia aconteceu?', dica: 'Escolha a data da movimentação.', tipo: 'date' },
     { campo: 'descricao', titulo: 'O que aconteceu?', dica: 'Dê um nome curto para identificar este lançamento.', tipo: 'text', placeholder: 'Ex.: Venda de leite' },
-    { campo: 'categoria_id', titulo: 'Qual categoria combina?', dica: 'A categoria ajuda a organizar seus relatórios.', tipo: 'select', opcional: true, opcoes: [['', 'Sem categoria'], ...categorias.filter(c => c.tipo === transWizard.tipo).map(c => [String(c.id), c.nome])] },
+    { campo: 'categoria_id', titulo: 'Qual categoria combina?', dica: 'Selecione uma categoria para organizar seus relatórios.', tipo: 'select', opcoes: [['', 'Selecione uma categoria'], ...categorias.filter(c => c.tipo === transWizard.tipo).map(c => [String(c.id), c.nome])] },
     { campo: 'valor', titulo: 'Qual foi o valor?', dica: 'Informe o valor em reais.', tipo: 'text', placeholder: 'Ex.: 1.250,00', formato: 'moeda' },
     { campo: 'status', titulo: 'Como está esse lançamento?', dica: 'Você pode registrar algo que já foi pago ou ainda está pendente.', tipo: 'select', opcoes: [['pago', '✅ Pago'], ['pendente', '⏳ Pendente'], ['cancelado', '🚫 Cancelado']] }
   );
@@ -881,6 +982,7 @@ function renderizarPassoTransacao() {
   const total = passos.length + 1;
   const posicao = Math.min(transWizard.passo + 1, total);
   const campo = $('#trans-wizard-campo');
+  $('#trans-wizard-continuar').disabled = false;
   $('#trans-wizard-selo').textContent = editandoId ? 'EDITAR LANÇAMENTO · PASSO A PASSO' : 'NOVO LANÇAMENTO · PASSO A PASSO';
   $('#trans-wizard-progresso').style.width = `${posicao / total * 100}%`;
   $('#trans-wizard-voltar').hidden = transWizard.passo === 0;
@@ -888,12 +990,26 @@ function renderizarPassoTransacao() {
   if (final) {
     const nomeCategoria = categorias.find(c => String(c.id) === String(transWizard.categoria_id))?.nome || 'Sem categoria';
     const nomeProjeto = projetosDisponiveis.find(p => String(p.id) === String(transWizard.projeto_id))?.titulo;
+    const ehLeite = transWizard.tipo === 'receita' && nomeCategoria.trim().toLowerCase() === 'leite' && transWizard.status !== 'cancelado';
+    if (ehLeite && !transWizard.precosLeite) {
+      $('#trans-wizard-continuar').disabled = true;
+      campo.innerHTML = '<span>Consultando o preço vigente na data…</span>';
+      api('/leite?' + new URLSearchParams({ de: transWizard.data, ate: transWizard.data })).then(d => {
+        transWizard.precosLeite = d.precos;
+        renderizarPassoTransacao();
+      }).catch(err => { campo.innerHTML = `<span>${esc(err.message)}</span>`; });
+      return;
+    }
+    const precoLeite = ehLeite ? (transWizard.precosLeite || []).filter(p => String(p.vigencia).slice(0,10) <= transWizard.data).sort((a,b) => String(b.vigencia).localeCompare(String(a.vigencia)))[0] : null;
+    const litrosLeite = precoLeite ? valorBR(transWizard.valor) / Number(precoLeite.preco_litro) : null;
+    if (ehLeite && !precoLeite) $('#trans-wizard-continuar').disabled = true;
     $('#trans-wizard-titulo').textContent = 'Tudo certo para salvar?';
     $('#trans-wizard-descricao').textContent = 'Confira o resumo do lançamento antes de confirmar.';
     campo.innerHTML = `<div class="trans-wizard-resumo">
       <span>${transWizard.tipo === 'receita' ? '📈 Entrada' : '📉 Saída'} · ${esc(fmtData(transWizard.data))}</span>
       <strong>${esc(transWizard.descricao)}</strong>
       <b>${esc(BRL(valorBR(transWizard.valor)))}</b>
+      ${ehLeite ? (precoLeite ? `<small>Leite: valor ${esc(BRL(valorBR(transWizard.valor)))} · preço usado ${esc(BRL(precoLeite.preco_litro))}/L · ${esc(BRL(valorBR(transWizard.valor)))} ÷ ${esc(BRL(precoLeite.preco_litro))} = ${Number(litrosLeite).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor</small>` : '<small>Sem preço vigente nessa data. Cadastre o preço na tela Leite antes de salvar.</small>') : ''}
       <small>${esc(nomeCategoria)} · ${transWizard.status === 'pago' ? 'Pago' : transWizard.status === 'pendente' ? 'Pendente' : 'Cancelado'}</small>
       ${transWizard.vencimento ? `<small>Vencimento: ${esc(fmtData(transWizard.vencimento))}</small>` : ''}
       ${nomeProjeto ? `<small>Projeto: ${esc(nomeProjeto)}</small>` : ''}
@@ -908,13 +1024,13 @@ function renderizarPassoTransacao() {
   const rotulo = passo.campo === 'data' ? 'Data' : passo.campo === 'valor' ? 'Valor (R$)' : passo.campo === 'descricao' ? 'Descrição' : passo.campo === 'vencimento' ? 'Data de vencimento' : passo.campo === 'observacoes' ? 'Observação' : 'Selecione uma opção';
   let controle;
   if (passo.tipo === 'select') {
-    controle = `<select id="trans-wizard-resposta" aria-label="${esc(passo.titulo)}" ${passo.opcional ? '' : 'required'}>
+    controle = `<select id="trans-wizard-resposta" aria-label="${esc(passo.titulo)}">
       ${passo.opcoes.map(([valor, texto]) => `<option value="${esc(valor)}" ${String(valor) === String(atual) ? 'selected' : ''}>${esc(texto)}</option>`).join('')}
     </select>`;
   } else {
     controle = `<input id="trans-wizard-resposta" type="${passo.tipo}" aria-label="${esc(passo.titulo)}"
       ${passo.formato ? `data-num-format="${passo.formato}" inputmode="decimal"` : ''}
-      ${passo.opcional ? '' : 'required'} placeholder="${esc(passo.placeholder || '')}" value="${esc(atual)}">`;
+      placeholder="${esc(passo.placeholder || '')}" value="${esc(atual)}">`;
   }
   campo.innerHTML = passo.campo === 'categoria_id'
     ? `<div class="trans-wizard-categoria">
@@ -984,7 +1100,11 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
     const valor = resposta.value.trim();
     if (!passo.opcional && !valor) return toast('Preencha esta informação para continuar.', true);
     if (passo.campo === 'descricao' && !valor) return toast('Informe uma descrição para o lançamento.', true);
-    if (passo.campo === 'valor' && valorBR(valor) <= 0) return toast('Informe um valor maior que zero.', true);
+    if (passo.campo === 'valor' && (valor.includes('-') || valorBR(valor) <= 0)) {
+      resposta.value = '';
+      resposta.focus();
+      return toast('Valores negativos não são permitidos. Corrija o valor para continuar.', true);
+    }
     transWizard[passo.campo] = valor;
     transWizard.passo++;
     renderizarPassoTransacao();
@@ -1003,6 +1123,7 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
     $('#modal-trans-wizard').close();
     toast(editandoId ? 'Transação atualizada! ✨' : 'Transação registrada! 🎉');
     carregarPagina(paginaAtiva());
+    if (paginaAtiva() === 'leite') carregarLeite();
   } catch (err) { toast(err.message, true); }
 });
 $('#trans-wizard-voltar').addEventListener('click', () => {
@@ -1012,6 +1133,22 @@ $('#trans-wizard-voltar').addEventListener('click', () => {
   }
 });
 $('#trans-wizard-cancelar').addEventListener('click', () => $('#modal-trans-wizard').close());
+function limparFiltrosTransacoes(recarregar = true) {
+  $('#busca-trans').value = '';
+  $('#filtro-tipo').value = '';
+  $('#filtro-status').value = '';
+  $('#filtro-cat-trans').value = '';
+  paginaTrans = 1;
+  if (recarregar) carregarTransacoes().catch(e => toast(e.message, true));
+}
+$('#btn-limpar-filtros-trans').addEventListener('click', () => limparFiltrosTransacoes());
+$('#btn-filtros-trans')?.addEventListener('click', () => {
+  const botao = $('#btn-filtros-trans');
+  const painel = $('#filtros-transacoes');
+  const aberto = botao.getAttribute('aria-expanded') === 'true';
+  botao.setAttribute('aria-expanded', String(!aberto));
+  painel.classList.toggle('aberto', !aberto);
+});
 ['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans'].forEach(id =>
   $('#' + id).addEventListener('input', () => {
     paginaTrans = 1;
@@ -1037,7 +1174,11 @@ async function preencherCategorias() {
 }
 
 function renderizarListaCategorias() {
-  $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item">
+  $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => c.sistema ? `<div class="linha-item">
+    <span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span>
+    <span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span>
+    <span class="tag pago" title="Categoria fixa do sistema, usada pelo módulo Leite.">🔒 fixa</span>
+  </div>` : `<div class="linha-item">
     <span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span>
     <span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span>
     <div class="acoes-linha">
@@ -1081,6 +1222,7 @@ $('#btn-cancelar-categoria').addEventListener('click', cancelarEdicaoCategoria);
 window.editarCategoria = id => {
   const categoria = categorias.find(c => c.id === id);
   if (!categoria) return toast('Categoria não encontrada.', true);
+  if (categoria.sistema) return toast('A categoria Leite é fixa e não pode ser editada.', true);
   editandoCategoriaId = id;
   $('#categoria-nome').value = categoria.nome;
   $('#categoria-tipo').value = categoria.tipo;
@@ -1091,7 +1233,9 @@ window.editarCategoria = id => {
 };
 window.excluirCategoria = async id => {
   const categoria = categorias.find(c => c.id === id);
-  if (!categoria || !await confirmarAcao(
+  if (!categoria) return toast('Categoria não encontrada.', true);
+  if (categoria.sistema) return toast('A categoria Leite é fixa e não pode ser excluída.', true);
+  if (!await confirmarAcao(
     `A categoria “${categoria.nome}” será excluída. Orçamentos associados também serão removidos; transações e despesas projetadas ficarão sem categoria.`,
     { titulo: 'Excluir categoria', botao: 'Excluir' })) return;
   await api('/planejamento/categorias/' + id, { method: 'DELETE' });
@@ -1158,9 +1302,9 @@ function cartaoTrans(t) {
     </dl>
     ${t.observacoes ? `<details class="transacao-card-observacoes"><summary>Observações</summary><p>${esc(t.observacoes)}</p></details>` : ''}
     <div class="transacao-card-acoes">
-      <button type="button" title="Editar" aria-label="Editar ${esc(t.descricao)}" data-acao="abrirModal" data-id="${t.id}">✏️</button>
-      <button type="button" title="Duplicar (para lançamentos recorrentes)" aria-label="Duplicar ${esc(t.descricao)}" data-acao="duplicarTrans" data-id="${t.id}">📋</button>
-      <button type="button" title="Excluir" aria-label="Excluir ${esc(t.descricao)}" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
+      <button type="button" title="Editar" aria-label="Editar ${esc(t.descricao)}" data-acao="abrirModal" data-id="${t.id}"><span aria-hidden="true">✏️</span><span>Editar</span></button>
+      <button type="button" title="Duplicar (para lançamentos recorrentes)" aria-label="Duplicar ${esc(t.descricao)}" data-acao="duplicarTrans" data-id="${t.id}"><span aria-hidden="true">📋</span><span>Duplicar</span></button>
+      <button type="button" title="Excluir" aria-label="Excluir ${esc(t.descricao)}" data-acao="excluirTrans" data-id="${t.id}"><span aria-hidden="true">🗑️</span><span>Excluir</span></button>
     </div>
   </article>`;
 }
@@ -1175,6 +1319,54 @@ function renderPaginacao(total, pag, por) {
 }
 window.irPagina = p => { paginaTrans = p; carregarTransacoes(); };
 
+let edicaoLeitePreviewRequest = 0;
+let edicaoLeitePodeSalvar = true;
+async function atualizarPreviewEdicaoLeite() {
+  const preview = $('#edit-trans-leite-preview');
+  const submit = $('#form-editar-transacao button[type="submit"]');
+  const categoria = categorias.find(c => String(c.id) === $('#edit-trans-categoria').value);
+  const ehLeite = categoria?.tipo === 'receita' && String(categoria.nome).trim().toLowerCase() === 'leite';
+  const status = $('#edit-trans-status').value;
+  const requestId = ++edicaoLeitePreviewRequest;
+  if (!ehLeite || status === 'cancelado') {
+    edicaoLeitePodeSalvar = true;
+    submit.disabled = false;
+    preview.hidden = true;
+    return;
+  }
+  edicaoLeitePodeSalvar = false;
+  submit.disabled = true;
+  preview.hidden = false;
+  preview.textContent = 'Consultando o preço vigente na data…';
+  try {
+    let leite = leiteCache;
+    if (!leite?.precos || !Array.isArray(leite.vendas)) leite = await api('/leite?' + new URLSearchParams({ de: $('#edit-trans-data').value, ate: $('#edit-trans-data').value }));
+    if (requestId !== edicaoLeitePreviewRequest) return;
+    leiteCache = leite;
+    const data = $('#edit-trans-data').value;
+    const vigente = leite.precos.filter(p => String(p.vigencia).slice(0,10) <= data).sort((a,b) => String(b.vigencia).localeCompare(String(a.vigencia)))[0];
+    if (!vigente) {
+      preview.textContent = 'Sem preço vigente nessa data. Cadastre o preço histórico na tela Leite antes de salvar.';
+      return;
+    }
+    const valor = valorBR($('#edit-trans-valor').value);
+    const preco = Number(vigente.preco_litro);
+    const transacaoId = Number($('#edit-trans-id').value);
+    const vendas = leite.vendas || [];
+    const venda = vendas.find(item => Number(item.transacao_id ?? item.transacaoId) === transacaoId);
+    const litros = venda && !venda.litros_calculados
+      ? `${Number(venda.litros).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L medidos; quantidade preservada`
+      : `${(valor / preco).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor`;
+    const calculo = venda && !venda.litros_calculados ? litros : `${BRL(valor)} ÷ ${BRL(preco)} = ${litros}`;
+    preview.textContent = `Valor ${BRL(valor)} · preço vigente ${BRL(preco)}/L · ${calculo}.`;
+    edicaoLeitePodeSalvar = true;
+    submit.disabled = false;
+  } catch (error) {
+    if (requestId !== edicaoLeitePreviewRequest) return;
+    preview.textContent = `Não foi possível consultar o preço vigente: ${error.message}`;
+  }
+}
+
 function abrirModal(id, opcoes = {}) {
   editandoId = id || null;
   if (!id) {
@@ -1182,16 +1374,61 @@ function abrirModal(id, opcoes = {}) {
     return;
   }
   const t = window._transCache?.[id];
-  if (!t) return;
-  iniciarWizardTransacao({
-    tipo: t.tipo, categoria_id: t.categoria_id || '', descricao: t.descricao,
-    valor: t.valor, data: String(t.data).slice(0, 10),
-    vencimento: t.vencimento ? String(t.vencimento).slice(0, 10) : '',
-    status: t.status, forma_pagamento: t.forma_pagamento,
-    projeto_id: t.projeto_id || '', observacoes: t.observacoes || ''
-  });
+  if (!t) {
+    // cache ausente (ex.: vindo da página Leite): busca a transação na API
+    api('/transacoes/' + id).then(trans => {
+      window._transCache = window._transCache || {};
+      window._transCache[id] = trans;
+      abrirModal(id, opcoes);
+    }).catch(e => toast(e.message, true));
+    return;
+  }
+  $('#edit-trans-id').value = String(t.id);
+  $('#edit-trans-descricao').value = t.descricao;
+  $('#edit-trans-categoria').innerHTML = '<option value="">Selecione uma categoria</option>' + categorias.filter(c => c.tipo === t.tipo).map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  $('#edit-trans-categoria').value = t.categoria_id ? String(t.categoria_id) : '';
+  $('#edit-trans-valor').value = String(Number(t.valor).toFixed(2)).replace('.', ',');
+  $('#edit-trans-data').value = String(t.data).slice(0, 10);
+  $('#edit-trans-status').value = t.status;
+  $('#edit-trans-forma').value = t.forma_pagamento || 'dinheiro';
+  $('#modal-editar-transacao').showModal();
+  atualizarPreviewEdicaoLeite();
 }
 window.abrirModal = abrirModal;
+['edit-trans-categoria','edit-trans-data','edit-trans-status'].forEach(id =>
+  $('#' + id).addEventListener('change', atualizarPreviewEdicaoLeite));
+$('#edit-trans-valor').addEventListener('input', atualizarPreviewEdicaoLeite);
+$('#btn-cancelar-editar-trans').addEventListener('click', () => $('#modal-editar-transacao').close());
+$('#form-editar-transacao').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('#edit-trans-id').value;
+  const valor = valorBR($('#edit-trans-valor').value);
+  if (!Number.isFinite(valor) || valor <= 0) return toast('Informe um valor maior que zero.', true);
+  if (!$('#edit-trans-categoria').value) return toast('Selecione uma categoria antes de salvar.', true);
+  if (!edicaoLeitePodeSalvar) return toast('Aguarde a validação do preço vigente do Leite antes de salvar.', true);
+  const atual = window._transCache?.[id];
+  try {
+    await api('/transacoes/' + id, {
+      method: 'PUT',
+      body: {
+        tipo: atual?.tipo,
+        descricao: $('#edit-trans-descricao').value.trim(),
+        categoria_id: $('#edit-trans-categoria').value || null,
+        valor,
+        data: $('#edit-trans-data').value,
+        vencimento: atual?.vencimento ? String(atual.vencimento).slice(0,10) : null,
+        status: $('#edit-trans-status').value,
+        forma_pagamento: $('#edit-trans-forma').value,
+        projeto_id: atual?.projeto_id || null,
+        observacoes: atual?.observacoes || null
+      }
+    });
+    $('#modal-editar-transacao').close();
+    toast('Lançamento atualizado.');
+    carregarPagina(paginaAtiva());
+    if (paginaAtiva() === 'leite') await carregarLeite();
+  } catch (err) { toast(err.message, true); }
+});
 window.registrarCustoProjeto = id => {
   if (!projetosDisponiveis.some(projeto => String(projeto.id) === String(id))) return toast('Projeto não encontrado.', true);
   abrirModal(null, { tipo: 'despesa', projeto_id: String(id), tipoFixo: true });
@@ -1271,20 +1508,25 @@ async function gerarRelatorio() {
     <div class="card card-resumo ${r.resumo.receitas - r.resumo.despesas >= 0 ? 'dourado' : 'vermelho'}"><div class="rotulo">Resultado</div><div class="valor">${BRL(r.resumo.receitas - r.resumo.despesas)}</div></div>`;
   $('#tabela-rel tbody').innerHTML = r.transacoes.map(t => `
     <tr><td>${fmtData(t.data)}</td><td>${esc(t.descricao)}</td><td>${esc(t.categoria || '—')}</td>
-    <td>${t.tipo}</td><td class="valor-${t.tipo === 'receita' ? 'rec' : 'des'}">${BRL(t.valor)}</td></tr>`).join('');
+    <td>${t.tipo}</td><td class="valor-${t.tipo === 'receita' ? 'rec' : 'des'}">${BRL(t.valor)}</td></tr>`).join('')
+    || '<tr><td colspan="5"><div class="estado-vazio"><strong>Nenhum lançamento no período</strong><span>Cadastre uma transação para preencher o detalhamento.</span><button type="button" class="btn btn-primario" id="btn-relatorio-nova-transacao">Nova transação</button></div></td></tr>';
   window._relAtual = r;
   graficos.relCat?.destroy();
   const entradas = Object.entries(r.porCategoria);
+  setGraficoVazio('graf-rel-cat', entradas.length === 0);
   graficos.relCat = new Chart($('#graf-rel-cat'), {
     type: 'bar',
     data: {
       labels: entradas.map(([n]) => n), datasets: [
-        { label: 'Receitas', data: entradas.map(([, v]) => v.receitas), backgroundColor: '#2e7d32', borderRadius: 6 },
-        { label: 'Despesas', data: entradas.map(([, v]) => v.despesas), backgroundColor: '#c0392b', borderRadius: 6 }]
+        { label: 'Receitas', data: entradas.map(([, v]) => v.receitas), backgroundColor: '#2e7d32', borderRadius: 6, maxBarThickness: 26 },
+        { label: 'Despesas', data: entradas.map(([, v]) => v.despesas), backgroundColor: '#c0392b', borderRadius: 6, maxBarThickness: 26 }]
     },
     options: opcoesGrafico()
   });
 }
+$('#tabela-rel')?.addEventListener('click', event => {
+  if (event.target.closest('#btn-relatorio-nova-transacao')) iniciarWizardTransacao();
+});
 
 function exportarCSV() {
   if (!window._relAtual) return toast('Gere o relatório primeiro.', true);
@@ -1317,6 +1559,7 @@ $('#btn-rel-excel').addEventListener('click', async () => {
     const link = document.createElement('a'); link.href = url;
     link.download = `fazenda-alto-alegre-relatorio-geral-${new Date().toISOString().slice(0, 10)}.xlsx`;
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    api('/backup-status', { method: 'POST', body: {} }).catch(() => {});
     toast('Excel geral baixado. Guarde o arquivo antes de limpar os dados.');
   } catch (e) { toast(e.message, true); }
 });
@@ -1365,10 +1608,21 @@ async function carregarPlanejamento() {
 
   $('#lista-metas').innerHTML = metas.length ? metas.map(m => {
     const p = Math.min(100, (m.valor_atual / m.valor_alvo) * 100);
+    let prazoTexto = `prazo: ${fmtData(m.prazo)}`;
+    if (m.prazo) {
+      const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+      const prazo = new Date(m.prazo + 'T12:00:00');
+      const meses = Math.max(0, (prazo.getFullYear() - hoje.getFullYear()) * 12 + prazo.getMonth() - hoje.getMonth());
+      const falta = Math.max(0, Number(m.valor_alvo) - Number(m.valor_atual));
+      const mensal = meses > 0 ? falta / meses : falta;
+      prazoTexto += ` · ${meses > 0 ? `faltam ${meses} meses · guardar ${BRL(mensal)} por mês` : falta > 0 && prazo < hoje ? `prazo vencido · falta ${BRL(falta)}` : falta > 0 ? `falta ${BRL(falta)}` : 'meta concluída'}`;
+    } else {
+      prazoTexto = 'sem data-alvo';
+    }
     return `<div class="linha-item">
       <div class="info" style="flex:1">
         <strong>${m.concluida ? '✅' : '🎯'} ${esc(m.titulo)}</strong>
-        <small>${BRL(m.valor_atual)} de ${BRL(m.valor_alvo)} · prazo: ${fmtData(m.prazo)}</small>
+        <small>${BRL(m.valor_atual)} de ${BRL(m.valor_alvo)} · ${prazoTexto}</small>
         <div class="barra-progresso"><div style="width:${p}%"></div></div>
       </div>
       <div class="acoes-linha">
@@ -1484,6 +1738,8 @@ window.excluirProjeto = async id => {
 $('#btn-orc-salvar').addEventListener('click', async () => {
   const { ano, mes } = periodoAtual();
   if (!mes) return toast('Selecione um mês para salvar o orçamento.', true);
+  const valor = valorBR($('#orc-valor').value);
+  if (!Number.isFinite(valor) || valor <= 0) return toast('Informe um valor maior que zero para o orçamento.', true);
   try {
     await api('/planejamento/orcamentos', {
       method: 'POST', body: {
@@ -1558,7 +1814,8 @@ async function carregarArmazenamento() {
     const fill = $('#barra-armaz-fill');
     fill.style.width = Math.max(pct, 2) + '%'; // mínimo visível de 2%
     fill.className = 'barra-armaz-fill ' + (pct >= 90 ? 'critico' : pct >= 70 ? 'atencao' : '');
-    $('#armaz-texto').textContent = `${String(d.usado_mb).replace('.', ',')} MB usados de ${d.limite_mb} MB (${String(d.percentual).replace('.', ',')}%)`;
+    const resto = Math.max(0, Number(d.usado_mb) - Number(d.total_tabelas_mb || 0));
+    $('#armaz-texto').textContent = `${String(d.usado_mb).replace('.', ',')} MB usados de ${d.limite_mb} MB (${String(d.percentual).replace('.', ',')}%). A soma das 8 maiores tabelas é ${String(d.total_tabelas_mb || 0).replace('.', ',')} MB; os ${String(resto.toFixed(2)).replace('.', ',')} MB restantes incluem índices e espaços internos do banco.`;
     $('#armaz-tabelas').innerHTML = d.tabelas && d.tabelas.length
       ? d.tabelas.filter(t => t.registros > 0).map(t =>
           `<span class="pill-cat" style="background:#ecefe8;color:#1b4332">${esc(t.nome)}: ${t.registros} reg. · ${String(t.mb).replace('.', ',')} MB</span>`).join(' ')
@@ -1692,13 +1949,135 @@ $('#form-gado').addEventListener('submit', async e => {
 });
 
 window.excluirMovGado = async id => {
+  if (String(id).startsWith('animal_')) return toast('Cadastros por brinco são excluídos na tabela do Rebanho, na linha do animal.', true);
   if (!await confirmarAcao('O movimento e a transação financeira vinculada, se houver, serão removidos.', { titulo: 'Excluir movimento', botao: 'Excluir' })) return;
   try { await api('/gado/' + id, { method: 'DELETE' }); toast('Movimento excluído.'); carregarGado(); }
   catch (err) { toast(err.message, true); }
 };
 
+let animalBrincoOrdemAsc=true;
+function renderAnimaisGado() {
+  const busca=String($('#buscar-brinco')?.value||'').trim();
+  let animais=[...(window._animaisGadoCache||[])];
+  if(busca) animais=animais.filter(a=>String(a.numero_brinco).toLowerCase().includes(busca.toLowerCase()));
+  animais.sort((a,b)=>animalBrincoOrdemAsc
+    ? String(a.numero_brinco).localeCompare(String(b.numero_brinco),undefined,{numeric:true})
+    : String(b.numero_brinco).localeCompare(String(a.numero_brinco),undefined,{numeric:true}));
+  const corpo=$('#tabela-animais-gado tbody');
+  if(!corpo)return;
+  const todosAnimais=window._animaisGadoCache||[];
+  if(!todosAnimais.length&&!busca){
+    corpo.innerHTML='<tr><td colspan="7"><div class="estado-vazio"><strong>Nenhum animal cadastrado</strong><span>Cadastre o primeiro animal ou registre uma entrada no rebanho.</span><div class="estado-vazio-acoes"><button type="button" class="btn btn-primario" id="btn-cadastrar-animal-vazio">Cadastrar primeiro animal</button><button type="button" class="btn" id="btn-entrada-gado-vazio">Registrar entrada</button></div></div></td></tr>';
+    return;
+  }
+  corpo.innerHTML=animais.length?animais.map(a=>`
+    <tr><td><strong>${esc(a.numero_brinco)}</strong></td><td>${esc(a.nome||'—')}</td>
+    <td>${esc(a.sexo==='macho'?'Macho':a.sexo==='femea'?'Fêmea':'Não informado')}</td><td>${esc(a.raca||'—')}</td>
+    <td>${esc(a.local_nome||'—')}</td><td>${esc(a.status)}</td>
+    <td><button class="btn" data-acao="trocarBrincoAnimal" data-id="${a.id}">Trocar brinco</button>
+    ${a.status==='ativo'?`<button class="btn btn-dourado" data-acao="venderAnimal" data-id="${a.id}">Vender</button>`:''}
+    <button class="btn" data-acao="historicoAnimal" data-id="${a.id}">Histórico</button>
+    <button class="btn btn-perigo" data-acao="excluirAnimal" data-id="${a.id}">Excluir</button></td></tr>`).join('')
+    : `<tr><td colspan="7">${busca?'Nenhum animal encontrado para essa busca.':'Nenhum animal ativo com esses filtros.'}</td></tr>`;
+}
+$('#buscar-brinco')?.addEventListener('input',renderAnimaisGado);
+$('#ordenar-brinco')?.addEventListener('click',()=>{animalBrincoOrdemAsc=!animalBrincoOrdemAsc;renderAnimaisGado();});
+$('#btn-cadastrar-animal')?.addEventListener('click',()=>{
+  $('#form-animal-gado').reset();
+  $('#modal-animal-gado').showModal();
+});
+$('#tabela-animais-gado')?.addEventListener('click', event => {
+  if (event.target.closest('#btn-cadastrar-animal-vazio')) $('#btn-cadastrar-animal').click();
+  if (event.target.closest('#btn-entrada-gado-vazio')) $('#btn-entrada-gado').click();
+});
+$('#btn-cancelar-animal')?.addEventListener('click',()=>$('#modal-animal-gado').close());
+async function salvarAnimal(body) {
+  try {
+    await api('/gado/animais',{method:'POST',body});
+    $('#modal-animal-gado').close();
+    toast('Animal cadastrado.');
+    await carregarGado();
+  } catch(err) {
+    if(err.reaproveitamento) {
+      if(await confirmarAcao(err.erro,{titulo:'Reaproveitar brinco',botao:'Reaproveitar'})){
+        try {await api('/gado/animais',{method:'POST',body:{...body,confirmar_reaproveitamento:true}});$('#modal-animal-gado').close();toast('Animal cadastrado com brinco reaproveitado.');await carregarGado();}
+        catch(e2){toast(e2.message,true);}
+      }
+    } else toast(err.message,true);
+  }
+}
+$('#form-animal-gado')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  await salvarAnimal({
+    numero_brinco:$('#animal-brinco').value,
+    nome:$('#animal-nome').value||null,
+    especie:$('#animal-especie').value,
+    sexo:$('#animal-sexo').value,
+    raca:$('#animal-raca').value||null,
+    local_id:$('#animal-local').value||null,
+    data_nascimento:$('#animal-nascimento').value||null,
+    idade_estimada:valorBR($('#animal-idade').value)||null,
+    origem:$('#animal-origem').value,
+    data_compra:$('#animal-data-compra').value||null,
+    valor_compra:valorBR($('#animal-valor-compra').value)||0,
+    peso_inicial:valorBR($('#animal-peso').value)||null,
+    mae_brinco:$('#animal-mae').value||null
+  });
+});
+window.trocarBrincoAnimal=async id=>{
+  const animal=(window._animaisGadoCache||[]).find(a=>String(a.id)===String(id)); if(!animal)return;
+  $('#troca-animal-id').value=String(id);$('#troca-brinco-novo').value='';$('#troca-brinco-observacao').value='';
+  $('#modal-troca-brinco').showModal();
+};
+$('#btn-cancelar-troca-brinco')?.addEventListener('click',()=>$('#modal-troca-brinco').close());
+async function trocarBrinco(body,id) {
+  try {await api('/gado/animais/'+id+'/brinco',{method:'PATCH',body});$('#modal-troca-brinco').close();toast('Brinco trocado.');await carregarGado();}
+  catch(err){
+    if(err.reaproveitamento&&await confirmarAcao(err.erro,{titulo:'Reaproveitar brinco',botao:'Reaproveitar'})){
+      try{await api('/gado/animais/'+id+'/brinco',{method:'PATCH',body:{...body,confirmar_reaproveitamento:true}});$('#modal-troca-brinco').close();toast('Brinco reaproveitado.');await carregarGado();}catch(e2){toast(e2.message,true);}
+    }else if(!err.reaproveitamento)toast(err.message,true);
+  }
+}
+$('#form-troca-brinco')?.addEventListener('submit',async e=>{
+  e.preventDefault();await trocarBrinco({numero_brinco:$('#troca-brinco-novo').value,observacao:$('#troca-brinco-observacao').value},$('#troca-animal-id').value);
+});
+window.venderAnimal=async id=>{
+  $('#venda-animal-id').value=String(id);$('#venda-animal-data').value=dataHojeLocal();$('#venda-animal-valor').value='';$('#venda-animal-comprador').value='';
+  $('#venda-animal-gerar-receita').checked=true;$('#modal-venda-animal').showModal();
+};
+$('#btn-cancelar-venda-animal')?.addEventListener('click',()=>$('#modal-venda-animal').close());
+$('#form-venda-animal')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{
+    await api('/gado/animais/'+$('#venda-animal-id').value+'/vender',{method:'PATCH',body:{
+      data:$('#venda-animal-data').value,valor:valorBR($('#venda-animal-valor').value),
+      comprador:$('#venda-animal-comprador').value,forma_pagamento:$('#venda-animal-forma').value,
+      gerar_receita:$('#venda-animal-gerar-receita').checked
+    }});
+    $('#modal-venda-animal').close();toast('Venda registrada.');await carregarGado();
+  }catch(err){toast(err.message,true);}
+});
+window.historicoAnimal=async id=>{
+  const animal=(window._animaisGadoCache||[]).find(a=>String(a.id)===String(id));
+  const itens=(window._historicoAnimaisCache||[]).filter(h=>String(h.animal_id)===String(id));
+  const horaLocal=t=>{const d=new Date(t);if(Number.isNaN(d.getTime()))return '—';return d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});};
+  $('#lista-historico-animal').innerHTML=`<h4>${esc(animal?`${animal.numero_brinco}${animal.nome?' · '+animal.nome:''}`:'Animal')}</h4>`+(itens.length?itens.map(h=>`<article class="historico-item"><strong>${esc(h.tipo.replaceAll('_',' '))}</strong><small>${esc(h.usuario_nome||'Usuário')} · ${esc(horaLocal(h.criado_em))}</small><p>${esc(h.descricao)}</p></article>`).join('')
+    :'<p>Nenhuma movimentação registrada.</p>');
+  $('#modal-historico-animal').showModal();
+};
+$('#btn-fechar-historico-animal')?.addEventListener('click',()=>$('#modal-historico-animal').close());
+window.excluirAnimal=async id=>{
+  if(!await confirmarAcao('Este animal e a receita vinculada, se houver, serão removidos.',{titulo:'Excluir animal',botao:'Excluir'}))return;
+  try{await api('/gado/animais/'+id,{method:'DELETE'});toast('Animal excluído.');await carregarGado();}catch(err){toast(err.message,true);}
+};
+
 async function carregarGado() {
   const d = await api('/gado');
+  let animaisData={animais:[],historico:[]};
+  try { animaisData=await api('/gado/animais'); } catch(e) {}
+  window._animaisGadoCache = animaisData.animais || [];
+  window._animaisCacheGado = animaisData.animais || [];
+  window._historicoAnimaisCache = animaisData.historico || [];
   const r = d.rebanho;
   window._rebanhoCache = r.cabecas; window._rebanhoReceita = r.vendas_valor; // mantém o dashboard sincronizado
   window._movGadoCache = d.movimentos; // alimenta o relatório sem nova consulta
@@ -1750,8 +2129,9 @@ async function carregarGado() {
   });
   // atualiza selects de local (modal gado + silagem)
   const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
-  for (const sel of [$('#gado-local'), $('#sil-local'), $('#plantio-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
+  for (const sel of [$('#gado-local'), $('#animal-local'), $('#sil-local'), $('#plantio-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
   const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
+  renderAnimaisGado();
   renderResumoEspecies(d);
   renderAbaOvinos(d);
   // filtros do histórico (tipo, espécie e ano)
@@ -1818,11 +2198,16 @@ $('#rel-gado-ano').addEventListener('change', renderRelatorioGado);
 function renderRelatorioGado() {
   const movs = window._movGadoCache || [];
   const sel = $('#rel-gado-ano');
-  const anos = [...new Set(movs.map(m => m.data.slice(0, 4)))].sort().reverse();
+  const atual = new Date().getFullYear();
+  const anos = [...new Set([
+    ...Array.from({ length: 11 }, (_, i) => String(atual + 5 - i)),
+    ...movs.map(m => m.data.slice(0, 4))
+  ])].sort().reverse();
   if (sel.options.length !== anos.length + 1) sel.innerHTML = '<option value="">Todos os anos</option>' + anos.map(a => `<option value="${a}">${a}</option>`).join('');
   const anoSel = sel.value;
-  const filtrados = movs.filter(m => !anoSel || m.data.startsWith(anoSel));
-  const resumo = { entradas: 0, entradas_valor: 0, vendas_qtd: 0, vendas_valor: 0, saidas: 0, media_peso: null };
+  const filtrados = movs.filter(m => !anoSel || String(m.data).slice(0, 4) === anoSel);
+  const resumo = { entradas: 0, entradas_valor: 0, vendas_qtd: 0, vendas_valor: 0, saidas: 0, media_peso: null, cadastros: 0, brincos_usados: [], brincos_livres: [] };
+  resumo.cadastros = filtrados.filter(m => m.movimento_brinco).length;
   const pesos = [];
   const porMes = new Map();
   for (const m of filtrados) {
@@ -1834,13 +2219,26 @@ function renderRelatorioGado() {
     porMes.set(mes, linha);
   }
   resumo.media_peso = pesos.length ? (pesos.reduce((a, b) => a + b, 0) / pesos.length).toFixed(1) : null;
+  // os movimentos de brinco já entram via _movGadoCache (movimento_brinco);
+  // aqui apenas listamos os brincos em uso e livres.
+  const animaisCache = window._animaisCacheGado || [];
+  resumo.brincos_usados = [...new Set(animaisCache.filter(a => a.status === 'ativo').map(a => String(a.numero_brinco)))];
+  resumo.brincos_livres = [...new Set(animaisCache.filter(a => a.status !== 'ativo').map(a => String(a.numero_brinco)))];
+  const brincosTexto = resumo.brincos_usados.length
+    ? `Em uso: ${resumo.brincos_usados.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')}`
+    : 'Nenhum brinco em uso';
+  const livresTexto = resumo.brincos_livres.length
+    ? `Livres para reaproveitar: ${resumo.brincos_livres.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')}`
+    : 'Nenhum brinco livre';
+  $('#rel-gado-brincos').innerHTML = `<h3>🏷️ Brincos</h3><p><small>${esc(brincosTexto)}</small><br><small>${esc(livresTexto)}</small></p><p><small>Cadastros por brinco contam como entrada: <strong>${resumo.cadastros}</strong> neste período.</small></p>`;
   $('#rel-gado-resumo').innerHTML = `
-    <div class="card card-resumo dourado"><div class="rotulo">➕ Cabeças que entraram</div><div class="valor">${resumo.entradas}</div><div class="detalhe">Investido: ${BRL(resumo.entradas_valor)}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">➕ Cabeças que entraram</div><div class="valor">${resumo.entradas}</div><div class="detalhe">Investido: ${BRL(resumo.entradas_valor)} · inclui ${resumo.cadastros} cadastro(s) por brinco</div></div>
     <div class="card card-resumo"><div class="rotulo">➖ Vendidas</div><div class="valor">${resumo.vendas_qtd}</div><div class="detalhe">Receita: ${BRL(resumo.vendas_valor)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Outras saídas</div><div class="valor">${resumo.saidas}</div><div class="detalhe">Mortes/consumo</div></div>
     <div class="card card-resumo azul"><div class="rotulo">⚖️ Peso médio</div><div class="valor">${resumo.media_peso ? resumo.media_peso + ' @' : '—'}</div><div class="detalhe">Das entradas e vendas</div></div>`;
   // gráfico mensal: barras lado a lado (entradas positivas, saídas negativas)
   const chaves = [...porMes.keys()].sort();
+  setGraficoVazio('graf-gado-mensal', chaves.length === 0);
   graficos.gadoMensal?.destroy();
   graficos.gadoMensal = new Chart($('#graf-gado-mensal'), {
     type: 'bar',
@@ -1853,7 +2251,203 @@ function renderRelatorioGado() {
       scales: { y: { beginAtZero: true, ticks: { callback: v => Math.round(v) }, title: { display: true, text: 'Cabeças' } } },
       plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.abs(c.raw)} cabeças` } } } }
   });
+  const porEspecie = new Map([['bovino', 0], ['ovino', 0]]);
+  for (const m of filtrados) {
+    const especie = m.especie || 'bovino';
+    porEspecie.set(especie, porEspecie.get(especie) + (m.tipo === 'entrada' ? m.quantidade : m.tipo === 'venda' || m.tipo === 'saida' ? -m.quantidade : 0));
+  }
+  const especies = [['Bovinos', porEspecie.get('bovino')], ['Ovinos', porEspecie.get('ovino')]];
+  const especieVazia = especies.every(([, total]) => total <= 0);
+  setGraficoVazio('graf-gado-especie', especieVazia);
+  graficos.gadoEspecie?.destroy();
+  graficos.gadoEspecie = new Chart($('#graf-gado-especie'), {
+    type: 'doughnut',
+    data: {
+      labels: especies.map(([nome]) => nome),
+      datasets: [{ data: especies.map(([, total]) => Math.max(0, total)), backgroundColor: ['#276747', '#c2a15c'], borderWidth: 3, borderColor: '#fffefa' }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom' } } }
+  });
 }
+
+/* ===================== LEITE ===================== */
+let leiteCache = null;
+let leiteGrafico = null;
+
+function diasPeriodoLeite(qtd) {
+  const fim = new Date();
+  const inicio = new Date(); inicio.setDate(inicio.getDate() - (qtd - 1));
+  return { de: inicio.toISOString().slice(0, 10), ate: fim.toISOString().slice(0, 10) };
+}
+
+const fimPreview = document.createDocumentFragment && null; // noop para linters antigos
+
+async function carregarLeite() {
+  const qtd = Number($('#leite-periodo')?.value || 14);
+  const d = await api('/leite?' + new URLSearchParams(diasPeriodoLeite(qtd)));
+  leiteCache = d;
+
+  // Preço de referência em destaque
+  const precoAtual = d.preco_atual == null ? null : Number(d.preco_atual);
+  $('#leite-preco-atual').textContent = precoAtual == null ? 'Sem preço' : BRL(precoAtual) + '/L';
+  $('#leite-preco-vigencia').textContent = d.preco_atual_vigencia
+    ? `Vale desde ${fmtData(d.preco_atual_vigencia)}` + (d.proximo_preco ? ` · próximo: ${BRL(d.proximo_preco.preco_litro)} desde ${fmtData(String(d.proximo_preco.vigencia).slice(0,10))}` : '')
+    : 'Cadastre um preço para calcular litros';
+
+  // Dashboard do período
+  const r = d.resumo;
+  $('#leite-resumo').innerHTML = `
+    <div class="card card-resumo azul"><div class="rotulo">💵 Valor recebido no período</div><div class="valor">${BRL(r.valor)}</div><div class="detalhe">${r.lancamentos} lançamento(s)</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">🥛 Litros calculados</div><div class="valor">${Number(r.litros).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</div><div class="detalhe">valor ÷ preço vigente na data${r.sem_preco ? ` · ${r.sem_preco} sem preço` : ''}</div></div>`;
+
+  // Gráfico por dia
+  const ctx = $('#leite-grafico');
+  const labels = d.diario.map(x => fmtData(x.data));
+  const valores = d.diario.map(x => Number(x.valor));
+  const litrosDia = d.diario.map(x => Number(x.litros));
+  // com 1 dia só, barra fica estreita e a linha ganha pontos grandes para ser legível
+  const umDia = labels.length <= 2;
+  if (leiteGrafico) leiteGrafico.destroy();
+  if (typeof Chart !== 'undefined') {
+    leiteGrafico = new Chart(ctx, {
+      type: 'bar',
+      data: { labels, datasets: [
+        { label: 'Valor recebido (R$)', data: valores, backgroundColor: '#276747', borderColor: '#1f4d33', borderWidth: 1, borderRadius: 4, yAxisID: 'y', order: 2, barPercentage: umDia ? 0.35 : 0.9, categoryPercentage: umDia ? 0.5 : 0.8 },
+        { type: 'line', label: 'Litros', data: litrosDia, borderColor: '#8a6d1f', backgroundColor: '#8a6d1f', borderWidth: 2, tension: 0.3, yAxisID: 'y1', pointRadius: umDia ? 7 : 4, pointHoverRadius: umDia ? 9 : 6, pointBackgroundColor: '#8a6d1f', order: 1, showLine: !umDia }
+      ] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 12 } } },
+          tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.dataset.yAxisID === 'y1' ? Number(c.parsed.y).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' L' : BRL(c.parsed.y)}` } },
+          datalabels: undefined
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { callback: v => 'R$ ' + v } },
+          y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { callback: v => v + ' L' } },
+          x: { ticks: { maxRotation: 0, autoSkip: true } }
+        }
+      }
+    });
+  }
+
+  // Aviso de lançamentos sem preço na data (nada é inventado)
+  const semPreco = d.sem_preco || [];
+  const aviso = $('#leite-sem-preco');
+  aviso.hidden = !semPreco.length;
+  aviso.innerHTML = semPreco.length
+    ? `<strong>${semPreco.length} lançamento(s) de Leite sem preço vigente na data — litros não calculados:</strong><ul>${semPreco.map(t => `<li>${fmtData(t.data)} · ${esc(t.descricao)} · ${BRL(t.valor)}</li>`).join('')}</ul><span>Cadastre o preço histórico na data do lançamento para incluir os litros.</span>`
+    : '';
+
+  // Histórico de lançamentos — atualiza dashboard e histórico na hora após criar/editar/excluir
+  const tbody = $('#tabela-leite tbody');
+  tbody.innerHTML = d.lancamentos.length ? d.lancamentos.map(t => `
+    <tr><td>${fmtData(t.data)}</td><td class="valor-rec">${BRL(t.valor)}</td>
+    <td>${t.preco_litro == null ? '—' : BRL(t.preco_litro)}</td>
+    <td><strong>${t.litros == null ? '—' : Number(t.litros).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' L'}</strong>${t.preco_litro == null ? ' <span class="tag cancelado">sem preço</span>' : ''}</td>
+    <td><div class="acoes-linha">
+      <button class="btn" data-acao="editarTransacaoLeite" data-id="${t.transacao_id}">Editar</button>
+      <button class="btn btn-perigo" data-acao="excluirTransacaoLeite" data-id="${t.transacao_id}">Excluir</button>
+    </div></td></tr>`).join('')
+    : '<tr><td colspan="5">Nenhum lançamento categoria Leite.</td></tr>';
+
+  // Histórico de preços (recolhido) — somente a vigência atual leva a marca "em vigor"
+  const lista = $('#leite-precos-lista');
+  if (!lista.hidden) {
+    const hojeLocal = dataHojeLocal();
+    const vigenciaAtual = d.preco_atual_vigencia ? String(d.preco_atual_vigencia).slice(0, 10) : null;
+    lista.innerHTML = d.precos.length ? d.precos.map(p => {
+      const vig = String(p.vigencia).slice(0, 10);
+      const emVigor = vigenciaAtual && vig === vigenciaAtual;
+      const futuro = vig > hojeLocal;
+      const marca = emVigor ? ' · <strong>em vigor</strong>' : futuro ? ' · programado' : ' · histórico';
+      return `
+      <div class="linha-item"><div class="info"><strong>${BRL(p.preco_litro)} por litro</strong><small>Vigência a partir de ${fmtData(vig)}${marca}</small></div>
+      <div class="acoes-linha">
+        <button class="btn" data-acao="editarLeitePreco" data-id="${p.id}">Corrigir</button>
+        <button class="btn btn-perigo" data-acao="excluirLeitePreco" data-id="${p.id}">Excluir</button>
+      </div></div>`;
+    }).join('')
+      : '<p class="lista-vazia">Sem histórico de preço.</p>';
+  }
+}
+
+$('#leite-periodo')?.addEventListener('change', () => carregarLeite());
+
+$('#btn-mudar-preco-leite')?.addEventListener('click', () => {
+  const form = $('#form-leite-preco'), lista = $('#leite-precos-lista');
+  const abrindo = form.hidden;
+  form.hidden = !abrindo;
+  lista.hidden = !abrindo;
+  if (abrindo) {
+    if (!$('#leite-vigencia').value) $('#leite-vigencia').value = dataHojeLocal();
+    if (!$('#leite-novo-preco').value && leiteCache?.preco_atual != null)
+      $('#leite-novo-preco').value = Number(leiteCache.preco_atual).toFixed(2).replace('.', ',');
+    lista.innerHTML = '';
+    carregarLeite();
+  } else {
+    $('#leite-preco-editar-id').value = '';
+    $('#leite-novo-preco').value = ''; $('#leite-vigencia').value = '';
+    $('#form-leite-preco button[type="submit"]').textContent = 'Salvar preço';
+    $('#btn-cancelar-leite-preco').hidden = true;
+  }
+});
+
+window.editarLeitePreco = id => {
+  const preco = (leiteCache?.precos || []).find(p => String(p.id) === String(id));
+  if (!preco) return toast('Preço não encontrado.', true);
+  $('#leite-preco-editar-id').value = String(id);
+  $('#leite-novo-preco').value = Number(preco.preco_litro).toFixed(2).replace('.', ',');
+  $('#leite-vigencia').value = String(preco.vigencia).slice(0, 10);
+  $('#form-leite-preco button[type="submit"]').textContent = 'Salvar correção';
+  $('#btn-cancelar-leite-preco').hidden = false;
+};
+
+window.excluirLeitePreco = async id => {
+  const preco = (leiteCache?.precos || []).find(p => String(p.id) === String(id));
+  if (!preco) return toast('Preço não encontrado.', true);
+  if (!await confirmarAcao(`O preço de ${BRL(preco.preco_litro)} com vigência em ${fmtData(preco.vigencia)} será removido. Lançamentos dessa data ficam sem litros calculados até você cadastrar outro preço histórico.`, { titulo: 'Excluir preço', botao: 'Excluir' })) return;
+  try { await api('/leite/precos/' + id, { method: 'DELETE' }); toast('Preço removido.'); await carregarLeite(); }
+  catch (err) { toast(err.message, true); }
+};
+
+$('#form-leite-preco')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const idEdicao = $('#leite-preco-editar-id').value;
+    if (idEdicao) {
+      await api('/leite/precos/' + idEdicao, { method: 'PUT', body: { preco_litro: valorBR($('#leite-novo-preco').value), vigencia: $('#leite-vigencia').value } });
+      toast('Preço corrigido.');
+    } else {
+      await api('/leite/precos', { method: 'POST', body: { preco_litro: valorBR($('#leite-novo-preco').value), vigencia: $('#leite-vigencia').value } });
+      toast('Preço salvo. Vale a partir da vigência; lançamentos anteriores mantêm o preço da própria data.');
+    }
+    $('#leite-preco-editar-id').value = '';
+    $('#leite-novo-preco').value = ''; $('#leite-vigencia').value = '';
+    $('#form-leite-preco button[type="submit"]').textContent = 'Salvar preço';
+    $('#btn-cancelar-leite-preco').hidden = true;
+    await carregarLeite();
+  } catch (err) { toast(err.message, true); }
+});
+$('#btn-cancelar-leite-preco')?.addEventListener('click', () => {
+  $('#leite-preco-editar-id').value = '';
+  $('#leite-novo-preco').value = ''; $('#leite-vigencia').value = '';
+  $('#form-leite-preco button[type="submit"]').textContent = 'Salvar preço';
+  $('#btn-cancelar-leite-preco').hidden = true;
+});
+
+// Histórico Leite → editar/excluir o lançamento e recarregar a página Leite na hora
+window.editarTransacaoLeite = id => { abrirModal(id); };
+window.excluirTransacaoLeite = async id => {
+  if (!await confirmarAcao('Esta transação será removida do financeiro e sairá do dashboard e histórico de Leite.', { titulo: 'Excluir lançamento', botao: 'Excluir' })) return;
+  try {
+    await api('/transacoes/' + id, { method: 'DELETE' });
+    toast('Lançamento excluído.');
+    await carregarLeite();
+  } catch (err) { toast(err.message, true); }
+};
+
 
 /* ===================== SILAGEM ===================== */
 const SIL_TAGS = { colheita: '<span class="tag pago">colheita</span>', producao: '<span class="tag pago">produção</span>', uso: '<span class="tag atrasada">uso</span>', perda: '<span class="tag cancelado">perda</span>', plantio: '<span class="tag pago">plantio</span>' };
@@ -1861,6 +2455,7 @@ const UNIDADES_PLANTIO = { hectares: 'ha', kg: 'kg', sacos: 'sacos', mudas: 'mud
 
 async function carregarSilagem() {
   const d = await api('/silagem');
+  window._silagemCache = d.registros;
   const r = d.resumo;
   $('#silagem-minimo-kg').value = d.configuracao.estoque_minimo_kg;
   const fmtT = v => `${v.toFixed(2).replace('.', ',')} t`;
@@ -1888,10 +2483,14 @@ async function carregarSilagem() {
     <td>${kg ? `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '—'}</td>
     <td>${Number(s.quantidade_toneladas).toFixed(2).replace('.', ',')} t</td>
     <td class="valor-des">${Number(s.custo) > 0 ? BRL(s.custo) : '—'}</td>
-    <td><span class="tag pago" title="O histórico de silagem é preservado; registre uma perda ou correção como nova movimentação.">🔒 fixo</span></td></tr>`;
+    <td><div class="acoes-linha"><button class="btn" data-acao="editarSilagem" data-id="${s.id}">Editar</button>
+    <button class="btn btn-perigo" data-acao="excluirSilagem" data-id="${s.id}">Excluir</button></div></td></tr>`;
   }).join('')
-    : '<tr><td colspan="9">Nenhum registro de silagem. Clique em “+ Registrar silagem”.</td></tr>';
+    : '<tr><td colspan="9"><div class="estado-vazio"><strong>Nenhum registro de silagem</strong><span>Comece registrando a produção ou o uso de silagem.</span><button type="button" class="btn btn-primario" id="btn-nova-silagem-vazio">Registrar silagem</button></div></td></tr>';
 }
+$('#tabela-silagem')?.addEventListener('click', event => {
+  if (event.target.closest('#btn-nova-silagem-vazio')) $('#btn-nova-silagem').click();
+});
 
 // conversão ao vivo: sacos × kg/saco → toneladas
 function silAtualizarConversao() {
@@ -1921,18 +2520,43 @@ $('#btn-nova-silagem').addEventListener('click', () => {
   silAtualizarConversao();
   $('#modal-silagem').showModal();
 });
-$('#btn-cancelar-silagem').addEventListener('click', () => $('#modal-silagem').close());
+$('#btn-cancelar-silagem').addEventListener('click', () => {
+  $('#form-silagem').reset();
+  delete $('#form-silagem').dataset.id;
+  $('#silagem-editar-id').value = '';
+  $('#form-silagem button[type="submit"]').textContent = 'Salvar';
+  $('#btn-cancelar-edicao-silagem').hidden = true;
+  $('#modal-silagem').close();
+});
+$('#btn-cancelar-edicao-silagem').addEventListener('click', () => {
+  $('#form-silagem').reset();
+  $('#silagem-editar-id').value = '';
+  $('#form-silagem button[type="submit"]').textContent = 'Salvar';
+  $('#btn-cancelar-edicao-silagem').hidden = true;
+});
 $('#form-silagem').addEventListener('submit', async e => {
   e.preventDefault();
+  const idEdicao = $('#silagem-editar-id').value;
   try {
-    await api('/silagem', { method: 'POST', body: {
+    const corpo = {
       evento: $('#sil-evento').value, tipo: $('#sil-tipo').value,
       sacos: $('#sil-sacos').value ? valorBR($('#sil-sacos').value) : null, kg_por_saco: $('#sil-kg').value ? valorBR($('#sil-kg').value) : null,
       quantidade_toneladas: $('#sil-qtd').value ? valorBR($('#sil-qtd').value) : null,
       custo: valorBR($('#sil-custo').value), data: $('#sil-data').value, local_id: $('#sil-local').value || null,
       observacoes: $('#sil-obs').value || null
-    } });
-    $('#modal-silagem').close(); toast('Silagem registrada!'); carregarSilagem();
+    };
+    if (idEdicao) {
+      await api('/silagem/' + idEdicao, { method: 'PUT', body: corpo });
+      $('#modal-silagem').close();
+      $('#silagem-editar-id').value = '';
+      $('#form-silagem button[type="submit"]').textContent = 'Salvar';
+      $('#btn-cancelar-edicao-silagem').hidden = true;
+      toast('Registro atualizado.');
+    } else {
+      await api('/silagem', { method: 'POST', body: corpo });
+      $('#modal-silagem').close(); toast('Silagem registrada!');
+    }
+    carregarSilagem();
   } catch (err) { toast(err.message, true); }
 });
 $('#btn-novo-plantio').addEventListener('click', () => {
@@ -1954,9 +2578,27 @@ $('#form-plantio').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 window.excluirSilagem = async id => {
-  if (!await confirmarAcao('Este registro de silagem será removido.', { titulo: 'Excluir registro', botao: 'Excluir' })) return;
-  try { await api('/silagem/' + id, { method: 'DELETE' }); toast('Registro excluído.'); carregarSilagem(); }
+  if (!await confirmarAcao('Este registro será removido do estoque e a exclusão ficará registrada no histórico. Para corrigir sem remover, use Editar.', { titulo: 'Excluir registro de silagem', botao: 'Excluir' })) return;
+  try { await api('/silagem/' + id + '?confirmar=1', { method: 'DELETE' }); toast('Registro excluído, com registro no histórico.'); carregarSilagem(); }
   catch (err) { toast(err.message, true); }
+};
+window.editarSilagem = id => {
+  const registro = (window._silagemCache || []).find(s => String(s.id) === String(id));
+  if (!registro) return toast('Registro não encontrado.', true);
+  $('#silagem-editar-id').value = String(id);
+  $('#sil-evento').value = registro.evento;
+  $('#sil-tipo').value = registro.tipo;
+  $('#sil-sacos').value = registro.sacos != null ? String(registro.sacos) : '';
+  $('#sil-kg').value = registro.kg_por_saco != null ? String(registro.kg_por_saco).replace('.', ',') : '';
+  $('#sil-qtd').value = registro.quantidade_toneladas != null ? Number(registro.quantidade_toneladas).toFixed(2).replace('.', ',') : '';
+  $('#sil-data').value = String(registro.data).slice(0, 10);
+  $('#sil-local').value = registro.local_id ? String(registro.local_id) : '';
+  $('#sil-custo').value = Number(registro.custo || 0).toFixed(2).replace('.', ',');
+  $('#sil-obs').value = registro.observacoes || '';
+  $('#form-silagem button[type="submit"]').textContent = 'Salvar alterações';
+  $('#btn-cancelar-edicao-silagem').hidden = false;
+  $('#modal-silagem').showModal();
+  silAtualizarConversao();
 };
 window.excluirPlantio = async id => {
   if (!await confirmarAcao('Este registro de plantio será removido.', { titulo: 'Excluir plantio', botao: 'Excluir' })) return;
@@ -1999,7 +2641,8 @@ async function carregarEquipamentos() {
       <div class="acoes-linha">
         ${e.ativo ? `<button class="btn" data-acao="editarEquipamento" data-id="${e.id}">Editar</button>
           <button class="btn" data-acao="atualizarHorimetro" data-id="${e.id}">Atualizar horímetro</button>
-          <button class="btn btn-perigo" data-acao="arquivarEquipamento" data-id="${e.id}">Arquivar</button>` : '<span class="tag cancelado">Arquivado</span>'}
+          <button class="btn btn-perigo" data-acao="arquivarEquipamento" data-id="${e.id}">Arquivar</button>` : `<span class="tag cancelado">Arquivado</span>
+          <button class="btn btn-perigo" data-acao="excluirEquipamentoArquivado" data-id="${e.id}">Excluir</button>`}
       </div>
     </article>`).join('') : '<p class="lista-vazia">Nenhum equipamento cadastrado.</p>';
 
@@ -2019,7 +2662,8 @@ async function carregarEquipamentos() {
       </div>
       ${m.status === 'agendada' ? `<div class="acoes-linha">
         <button class="btn btn-primario" data-acao="concluirManutencao" data-id="${m.id}">Concluir</button>
-        ${m.equipamento_ativo ? `<button class="btn btn-perigo" data-acao="excluirManutencao" data-id="${m.id}">Cancelar</button>` : ''}
+        ${m.equipamento_ativo ? `<button class="btn" data-acao="editarManutencao" data-id="${m.id}">Editar</button>
+        <button class="btn btn-perigo" data-acao="excluirManutencao" data-id="${m.id}">Cancelar</button>` : ''}
       </div>` : ''}
     </article>`;
   }).join('') : '<p class="lista-vazia">Nenhuma manutenção registrada. Agende a próxima revisão ou registre um serviço concluído.</p>';
@@ -2072,6 +2716,7 @@ $('#btn-cancelar-edicao-equipamento').addEventListener('click', () => {
 $('#form-manutencao').addEventListener('submit', async e => {
   e.preventDefault();
   try {
+    const idEdicao = $('#manutencao-editar-id').value;
     const concluida = $('#man-status').value === 'concluida';
     const dados = {
       equipamento_id: Number($('#man-equipamento').value), titulo: $('#man-titulo').value,
@@ -2083,13 +2728,37 @@ $('#form-manutencao').addEventListener('submit', async e => {
       horimetro_real: concluida ? valorDecimalOpcional('#man-horimetro-real') : null,
       observacoes: $('#man-observacoes').value || null
     };
-    await api('/equipamentos/manutencoes', { method: 'POST', body: dados });
+    if (idEdicao) {
+      await api('/equipamentos/manutencoes/' + idEdicao, { method: 'PUT', body: dados });
+      $('#manutencao-editar-id').value = '';
+      toast('Manutenção atualizada.');
+    } else {
+      await api('/equipamentos/manutencoes', { method: 'POST', body: dados });
+      toast(concluida ? 'Manutenção registrada no histórico.' : 'Manutenção agendada.');
+    }
     $('#form-manutencao').reset();
     atualizarCamposStatusManutencao();
-    toast(concluida ? 'Manutenção registrada no histórico.' : 'Manutenção agendada.');
     await carregarEquipamentos();
   } catch (err) { toast(err.message, true); }
 });
+
+window.editarManutencao = id => {
+  const manutencao = manutencoesCache.find(m => Number(m.id) === Number(id));
+  if (!manutencao) return toast('Manutenção não encontrada.', true);
+  if (manutencao.status !== 'agendada') return toast('Somente manutenções agendadas podem ser editadas.', true);
+  $('#man-equipamento').value = String(manutencao.equipamento_id);
+  $('#man-titulo').value = manutencao.titulo;
+  $('#man-tipo').value = manutencao.tipo;
+  $('#man-status').value = 'agendada';
+  $('#man-data-prevista').value = manutencao.data_prevista ? String(manutencao.data_prevista).slice(0, 10) : '';
+  $('#man-horimetro-previsto').value = manutencao.horimetro_previsto == null ? '' : String(manutencao.horimetro_previsto).replace('.', ',');
+  $('#man-observacoes').value = manutencao.observacoes || '';
+  $('#manutencao-editar-id').value = String(id);
+  atualizarCamposStatusManutencao();
+  $('#form-manutencao').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('#man-titulo').focus();
+  toast('Editando manutenção agendada. Salve para confirmar.');
+};
 
 window.editarEquipamento = id => {
   const equipamento = equipamentosCache.find(e => Number(e.id) === Number(id));
@@ -2123,6 +2792,17 @@ window.atualizarHorimetro = async id => {
   try {
     await api(`/equipamentos/${id}/horimetro`, { method: 'PATCH', body: { horimetro_atual: leitura } });
     toast('Horímetro atualizado.');
+    await carregarEquipamentos();
+  } catch (err) { toast(err.message, true); }
+};
+
+window.excluirEquipamentoArquivado = async id => {
+  const equipamento = equipamentosCache.find(e => Number(e.id) === Number(id));
+  if (!equipamento) return toast('Equipamento não encontrado.', true);
+  if (!await confirmarAcao(`Excluir definitivamente ${equipamento.nome}? O histórico de manutenções vinculadas será preservado, mas o equipamento sai da lista.`, { titulo: 'Excluir equipamento arquivado', botao: 'Excluir' })) return;
+  try {
+    await api('/equipamentos/' + id, { method: 'DELETE' });
+    toast('Equipamento arquivado excluído.');
     await carregarEquipamentos();
   } catch (err) { toast(err.message, true); }
 };
@@ -2193,10 +2873,13 @@ async function carregarChecklist() {
     </div>`;
   $('#lista-checklist').innerHTML = `
     <h3>📌 Pendentes (${pendentes.length})</h3>
-    ${pendentes.length ? pendentes.map(item).join('') : '<p>Nada pendente. 🎉</p>'}
+    ${pendentes.length ? pendentes.map(item).join('') : '<div class="estado-vazio"><strong>Nada pendente</strong><span>Adicione o primeiro item do checklist.</span><button type="button" class="btn btn-primario" id="btn-checklist-primeiro-item">Adicionar primeiro item</button></div>'}
     <h3 style="margin-top:16px">🗂️ Arquivados — apagam sozinhos após 1 dia (${feitos.length})</h3>
     ${feitos.length ? feitos.map(item).join('') : '<p>Nenhum item arquivado.</p>'}`;
 }
+$('#lista-checklist')?.addEventListener('click', event => {
+  if (event.target.closest('#btn-checklist-primeiro-item')) $('#check-titulo').focus();
+});
 
 $('#form-checklist').addEventListener('submit', async e => {
   e.preventDefault();
@@ -2225,6 +2908,7 @@ window.toggleCheck = async (id, el, jaFeito) => {
   catch (err) { toast(err.message, true); }
 };
 window.excluirCheck = async id => {
+  if (!await confirmarAcao('Este item do checklist será removido.', { titulo: 'Excluir item', botao: 'Excluir' })) return;
   try { await api('/checklist/' + id, { method: 'DELETE' }); toast('Item apagado.'); carregarChecklist(); }
   catch (err) { toast(err.message, true); }
 };
@@ -2236,8 +2920,11 @@ $('#btn-apagar-checklist').addEventListener('click', async () => {
 
 /* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
 async function carregarContasPagar() {
-  const { ano } = periodoAtual();
-  const d = await api('/contas-pagar?ano=' + ano);
+  const { ano, mes } = periodoAtual();
+  const qs = new URLSearchParams({ ano });
+  if (mes) { qs.set('mes', mes); qs.set('vencimento', '1'); }
+  const d = await api('/contas-pagar?' + qs);
+  window._contasCache = d.contas;
   const totalFalta = d.contas.reduce((s, c) => s + c.falta, 0);
   const totalPago = d.contas.reduce((s, c) => s + c.pago, 0);
   const emAtraso = d.contas.flatMap(c => c.parcelas).filter(p => !p.paga && p.vencimento && p.vencimento < new Date().toISOString().slice(0,10)).length;
@@ -2245,12 +2932,15 @@ async function carregarContasPagar() {
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Falta pagar</div><div class="valor">${BRL(totalFalta)}</div></div>
     <div class="card card-resumo"><div class="rotulo">✅ Já pago</div><div class="valor valor-rec">${BRL(totalPago)}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">⏰ Parcelas em atraso</div><div class="valor">${emAtraso}</div></div>`;
-  $('#lista-contas-pagar').innerHTML = d.contas.length ? d.contas.map(c => `
+  $('#lista-contas-pagar').innerHTML = (d.filtro_vencimento ? '<p class="card contas-filtro-nota">Mostrando apenas contas com parcelas com vencimento neste mês. As parcelas de outros meses da mesma conta continuam no painel quando você muda o mês.</p>' : '') +
+    (d.contas.length ? d.contas.map(c => `
     <div class="card">
       <div class="linha-item">
         <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}${c.em_atraso ? ` <span class="tag atrasada">⏰ ${c.em_atraso} em atraso</span>` : ''}
-          <small>${c.total_parcelas}× de ${BRL(c.valor_total / c.total_parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
-      <div class="progresso-parcelas" title="${c.total_parcelas - c.parcelas.filter(p => p.paga).length} de ${c.total_parcelas} pagas"><div class="progresso-fill" style="width:${Math.round(c.pago / c.valor_total * 100)}%"></div></div>
+          <small>Total recalculado: ${BRL(c.valor_total)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small>
+          <small>${c.parcelas.filter(p=>p.paga).length} de ${c.total_parcelas} pagas</small></div>
+      <div class="progresso-parcelas" title="${c.parcelas.filter(p => p.paga).length} de ${c.total_parcelas} pagas"><div class="progresso-fill" style="width:${Math.round(c.pago / c.valor_total * 100)}%"></div></div>
+        <button class="btn" data-acao="abrirHistoricoConta" data-id="${c.id}">Histórico</button>
         <button class="btn btn-perigo" data-acao="excluirContaPagar" data-id="${c.id}">Excluir</button>
       </div>
       <div class="parcelas-grid">
@@ -2258,12 +2948,15 @@ async function carregarContasPagar() {
           <div class="parcela-linha ${p.paga ? 'paga' : ''}">
             <span>#${p.numero}</span><span>${fmtData(p.vencimento)}</span><span>${BRL(p.valor)}</span>
             ${p.paga
-              ? `<span class="tag-paga">✅ paga ${fmtData(p.paga_em)}</span><button class="btn" data-acao="estornarParcela" data-id="${p.id}">Estornar</button>`
-              : `<select class="parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+              ? `<span class="tag-paga">${p.abatimento_origem ? '✅ paga por abatimento' : '✅ paga'} ${fmtData(p.paga_em)}</span><button class="btn" data-acao="estornarParcela" data-id="${p.id}">Estornar</button>`
+              : `<span class="parcela-saldo">${p.saldo < p.valor ? `Saldo em aberto: ${BRL(p.saldo)} · pago ${BRL(p.pago_acumulado)}` : ''}</span>
+                 <select class="parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+                 <button class="btn" data-acao="editarParcela" data-id="${p.id}">Editar</button>
+                 ${p.pago_acumulado > 0 ? `<button class="btn" data-acao="estornarParcela" data-id="${p.id}">Estornar</button>` : ''}
                  <button class="btn btn-primario" data-acao="pagarParcela" data-id="${p.id}">Pagar</button>`}
           </div>`).join('')}
       </div>
-    </div>`).join('') : '<p class="card">Nenhuma conta a pagar cadastrada em ' + esc(ano) + '. Clique em “+ Adicionar conta”.</p>';
+    </div>`).join('') : '<p class="card">Nenhuma conta com vencimento neste mês. Contas criadas aparecem aqui com suas parcelas. Use “Nova conta” para cadastrar.</p>');
 }
 
 $('#btn-nova-conta').addEventListener('click', () => {
@@ -2288,14 +2981,175 @@ $('#form-conta').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 
-window.pagarParcela = async (id, el) => {
-  const forma = el?.closest('.parcela-linha')?.querySelector('.parcela-forma')?.value || 'dinheiro';
+window.abrirHistoricoConta = async id => {
   try {
-    await api('/contas-pagar/parcela/' + id + '/pagar', { method: 'PATCH', body: { forma } });
-    toast('Parcela paga! Despesa lançada em todos os relatórios.');
-    carregarContas(); carregarPagina('dashboard');
-  } catch (e) { toast(e.message, true); }
+    const conta = (window._contasCache || []).find(c => String(c.id) === String(id));
+    const d = await api('/contas-pagar/' + id + '/historico');
+    const itens = d.historico || [];
+    const horaLocal = t => { const dt = new Date(t); return Number.isNaN(dt.getTime()) ? '—' : dt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+    $('#modal-historico-conta-titulo').textContent = conta ? `Histórico · ${conta.titulo}` : 'Histórico da conta';
+    $('#lista-historico-conta').innerHTML = itens.length ? itens.map(h => {
+      const antesArray = Array.isArray(h.antes) ? h.antes : [];
+      const depoisArray = Array.isArray(h.depois) ? h.depois : [];
+      const numeros = [...new Set([...antesArray.map(p => p.numero), ...depoisArray.map(p => p.numero)])].sort((a,b) => a-b);
+      const alteracoes = numeros.map(numero => {
+        const a = antesArray.find(p => p.numero === numero);
+        const b = depoisArray.find(p => p.numero === numero);
+        const antesValor = a ? BRL(a.valor) : '—';
+        const depoisValor = b ? BRL(b.valor) : '—';
+        const antesSaldo = a ? BRL(a.saldo) : '—';
+        const depoisSaldo = b ? BRL(b.saldo) : '—';
+        return `Parcela ${numero}: valor ${esc(antesValor)} → ${esc(depoisValor)} · saldo ${esc(antesSaldo)} → ${esc(depoisSaldo)}`;
+      }).join('<br>');
+      const tipo = { edicao:'Edição de parcela', pagamento:'Pagamento', abatimento:'Pagamento com abatimento', parcial:'Pagamento parcial', estorno:'Estorno' }[h.tipo] || h.tipo;
+      return `<article class="historico-item"><strong>${esc(tipo)}</strong><small>${esc(h.usuario_nome || h.nome || h.username || 'Usuário')} · ${esc(horaLocal(h.criado_em))}</small>${h.detalhes ? `<p>${esc(h.detalhes)}</p>` : ''}<p>${alteracoes || 'Sem alteração de parcelas.'}</p>${h.motivo ? `<p>Motivo: ${esc(h.motivo)}</p>` : ''}</article>`;
+    }).join('') : '<p>Nenhuma alteração registrada nesta conta.</p>';
+    $('#modal-historico-conta').showModal();
+  } catch (err) { toast(err.message, true); }
 };
+$('#btn-fechar-historico-conta').addEventListener('click', () => $('#modal-historico-conta').close());
+
+window.editarParcela = async id => {
+  const parcela = (window._contasCache || []).flatMap(c => c.parcelas).find(p => String(p.id) === String(id));
+  if (!parcela) return toast('Parcela não encontrada.', true);
+  if (parcela.paga) return toast('Estorne o pagamento antes de editar esta parcela.', true);
+  $('#edit-parcela-id').value = String(id);
+  $('#edit-parcela-valor').value = String(Number(parcela.valor).toFixed(2)).replace('.', ',');
+  $('#edit-parcela-vencimento').value = parcela.vencimento ? String(parcela.vencimento).slice(0,10) : dataHojeLocal();
+  $('#edit-parcela-observacao').value = parcela.observacao || '';
+  $('#edit-parcela-motivo').value = '';
+  $('#edit-parcela-distribuicao').value = 'true';
+  $('#edit-parcela-preview').hidden = true;
+  $('#form-editar-parcela').dataset.confirmado = 'false';
+  $('#form-editar-parcela').querySelector('button[type="submit"]').textContent = 'Ver prévia';
+  $('#modal-editar-parcela').showModal();
+};
+
+window.pagarParcela = async (id, el) => {
+  const parcela = (window._contasCache || []).flatMap(c => c.parcelas).find(p => String(p.id) === String(id));
+  if (!parcela) return toast('Parcela não encontrada.', true);
+  $('#pay-parcela-id').value = String(id);
+  $('#pay-parcela-valor').value = String(Number(parcela.saldo != null ? parcela.saldo : parcela.valor).toFixed(2)).replace('.', ',');
+  $('#pay-parcela-data').value = dataHojeLocal();
+  $('#pay-parcela-forma').value = el?.closest('.parcela-linha')?.querySelector('.parcela-forma')?.value || parcela.forma || 'dinheiro';
+  $('#pay-parcela-motivo').value = '';
+  $('#pay-parcela-preview').hidden = true;
+  $('#btn-confirmar-pagar-parcela').textContent = 'Prever pagamento';
+  $('#btn-confirmar-pagar-parcela').disabled = false;
+  $('#form-pagar-parcela').dataset.confirmado = 'false';
+  $('#modal-pagar-parcela').showModal();
+};
+
+$('#btn-cancelar-editar-parcela').addEventListener('click', () => $('#modal-editar-parcela').close());
+['edit-parcela-valor','edit-parcela-vencimento','edit-parcela-distribuicao','edit-parcela-observacao','edit-parcela-motivo'].forEach(id => {
+  $('#' + id).addEventListener('input', () => {
+    const form = $('#form-editar-parcela');
+    form.dataset.confirmado = 'false';
+    form.querySelector('button[type="submit"]').textContent = 'Ver prévia';
+    $('#edit-parcela-preview').hidden = true;
+  });
+});
+$('#form-editar-parcela').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const valor = valorBR($('#edit-parcela-valor').value);
+  if (!Number.isFinite(valor) || valor <= 0) return toast('Informe um valor maior que zero.', true);
+  if (form.dataset.confirmado !== 'true') {
+    try {
+      const preview = await api('/contas-pagar/parcela/' + $('#edit-parcela-id').value + '/previsao-edicao', {
+        method:'POST',
+        body:{
+          valor,
+          vencimento:$('#edit-parcela-vencimento').value,
+          redistribuir:$('#edit-parcela-distribuicao').value==='true'
+        }
+      });
+      const linhas = preview.antes.map((q,i) => {
+        const depois = preview.depois[i];
+        return `Parcela ${q.numero}: ${BRL(q.valor)} → ${BRL(depois.valor)}${depois.paga ? ' (paga)' : ''}`;
+      }).join('<br>');
+      $('#edit-parcela-preview').innerHTML =
+        `<strong>Prévia da alteração</strong><br>${linhas}<br><strong>Novo total da conta: ${BRL(preview.total_novo)}</strong>`;
+      $('#edit-parcela-preview').hidden = false;
+      form.dataset.confirmado = 'true';
+      form.querySelector('button[type="submit"]').textContent = 'Confirmar alteração';
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  try {
+    await api('/contas-pagar/parcela/' + $('#edit-parcela-id').value + '/editar', {
+      method:'PATCH',
+      body:{
+        valor,
+        vencimento:$('#edit-parcela-vencimento').value,
+        observacao:$('#edit-parcela-observacao').value,
+        redistribuir:$('#edit-parcela-distribuicao').value==='true',
+        motivo:$('#edit-parcela-motivo').value
+      }
+    });
+    $('#modal-editar-parcela').close();
+    toast('Parcela atualizada.');
+    carregarContas();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('#btn-cancelar-pagar-parcela').addEventListener('click', () => $('#modal-pagar-parcela').close());
+['pay-parcela-valor','pay-parcela-data','pay-parcela-forma','pay-parcela-motivo'].forEach(id => {
+  $('#' + id).addEventListener('input', () => {
+    const form = $('#form-pagar-parcela');
+    form.dataset.confirmado = 'false';
+    $('#btn-confirmar-pagar-parcela').textContent = 'Prever pagamento';
+    $('#btn-confirmar-pagar-parcela').disabled = false;
+    $('#pay-parcela-preview').hidden = true;
+  });
+});
+$('#form-pagar-parcela').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const id = $('#pay-parcela-id').value;
+  const valor = valorBR($('#pay-parcela-valor').value);
+  if (!Number.isFinite(valor) || valor <= 0) return toast('Informe um valor maior que zero.', true);
+  if (form.dataset.confirmado !== 'true') {
+    try {
+      const preview = await api('/contas-pagar/parcela/' + id + '/previsao-pagamento', {
+        method:'POST', body:{ valor }
+      });
+      const linhas = preview.antes.map((q,i) => {
+        const depois = preview.depois[i];
+        return `Parcela ${q.numero}: ${BRL(q.valor)} → ${depois.paga ? 'paga' : BRL(depois.saldo)}`;
+      }).join('<br>');
+      $('#pay-parcela-preview').innerHTML =
+        `<strong>Antes e depois</strong><br>${linhas}<br><strong>Restante da conta: ${BRL(preview.restante_conta)}</strong>` +
+        (preview.confirmar_excesso ? `<br><strong class="negativo">Atenção: pagamento excede o restante em ${BRL(preview.excedente)}.</strong>` : '');
+      $('#pay-parcela-preview').hidden = false;
+      if (preview.confirmar_excesso) {
+        $('#btn-confirmar-pagar-parcela').textContent = 'Pagamento acima do limite';
+        $('#btn-confirmar-pagar-parcela').disabled = true;
+        form.dataset.confirmado = 'false';
+      } else {
+        $('#btn-confirmar-pagar-parcela').textContent = 'Confirmar pagamento';
+        $('#btn-confirmar-pagar-parcela').disabled = false;
+        form.dataset.confirmado = 'true';
+      }
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  try {
+    await api('/contas-pagar/parcela/' + id + '/pagar', {
+      method:'PATCH',
+      body:{
+        valor,
+        paga_em:$('#pay-parcela-data').value,
+        forma:$('#pay-parcela-forma').value,
+        motivo:$('#pay-parcela-motivo').value,
+        confirmar_excesso:true
+      }
+    });
+    $('#modal-pagar-parcela').close();
+    toast('Pagamento registrado.');
+    carregarContas();
+  } catch (err) { toast(err.message, true); }
+});
 
 window.estornarParcela = async id => {
   if (!await confirmarAcao('A despesa vinculada será removida dos relatórios.', { titulo: 'Estornar parcela', botao: 'Estornar' })) return;
@@ -2324,7 +3178,7 @@ async function carregarResultados() {
   const periodoRotulo = mes ? `${MESES[Number(mes) - 1]} de ${ano}` : `Ano de ${ano}`;
   const variacao = resumo.variacaoReceitas == null ? '—' : `${resumo.variacaoReceitas >= 0 ? '▲' : '▼'} ${Math.abs(resumo.variacaoReceitas).toFixed(1)}%`;
   $('#res-resultados').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">📈 Margem de ${periodoRotulo}</div><div class="valor">${resumo.margem == null ? '—' : resumo.margem.toFixed(1) + '%'}</div></div>
+    <div class="card card-resumo"><div class="rotulo">📈 Margem de ${periodoRotulo}</div><div class="valor">${resumo.margem == null ? '—' : resumo.margem.toFixed(1).replace('.', ',') + '%'}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">🗓️ Receitas no período</div><div class="valor valor-rec">${BRL(resumo.receitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">🗓️ Despesas no período</div><div class="valor valor-des">${BRL(resumo.despesas)}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">↔️ Variação de receitas vs. mesmo período anterior</div><div class="valor">${variacao}</div></div>`;
@@ -2337,28 +3191,68 @@ async function carregarResultados() {
     const chave = `${a}-${String(mm).padStart(2, '0')}`;
     serieCompleta.push(mapaSerie.get(chave) || { mes: chave, receitas: 0, despesas: 0, saldo: 0, margem: 0 });
   }
-  const chaves = serieCompleta.map(s => rotuloMes(s.mes));
+  const chaves = serieCompleta.map(s => s.mes);
   const saldoSerie = serieCompleta.map(s => s.saldo);
+  const intervaloEixo = window.innerWidth < 480 ? 6 : 3;
+  const indiceMesSelecionado = mes ? 12 + Number(mes) - 1 : -1;
   graficos.desemp?.destroy();
   graficos.desemp = new Chart($('#graf-desemp'), {
     type: 'bar',
     data: {
-      labels: chaves, datasets: [{
-        label: 'Saldo mensal', data: saldoSerie,
-        backgroundColor: saldoSerie.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6
+      labels: [...chaves.map(k => {
+        const mm = Number(k.slice(5)) - 1;
+        const nome = MESES[mm].slice(0, 3);
+        // destaca o mês filtrado e marca dezembro com o ano para não se perder na virada
+        const marca = mes && Number(mes) === mm + 1 ? ' ●' : '';
+        return `${nome}${mm === 0 || mm === 11 || (mes && Number(mes) === mm + 1) ? '/' + k.slice(2, 4) : ''}${marca}`;
+      }), ''],
+      datasets: [{
+        label: 'Saldo mensal', data: [...saldoSerie, null],
+        backgroundColor: saldoSerie.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6, maxBarThickness: 18
       }]
     },
-    options: opcoesGrafico()
+    options: {
+      ...opcoesGrafico(),
+      layout: { padding: { left: 8, right: 40, top: 18 } },
+      scales: {
+        ...opcoesGrafico().scales,
+        x: {
+          offset: true,
+          grid: { display: false },
+          ticks: {
+            autoSkip: false,
+            maxRotation: 0,
+            minRotation: 0,
+            padding: 5,
+            font: { size: 10 },
+            callback(value, index) {
+              const mostrar = index === 0 || index === 12 || index === 23 ||
+                index === indiceMesSelecionado || index % intervaloEixo === 0;
+              return mostrar ? this.getLabelForValue(value) : '';
+            }
+          }
+        }
+      },
+      plugins: {
+        ...opcoesGrafico().plugins,
+        legend: { ...opcoesGrafico().plugins.legend, position: 'bottom' }
+      }
+    },
+    plugins: [resultadosRotuloRecente]
   });
   graficos.anual?.destroy();
   graficos.anual = new Chart($('#graf-anual'), {
     type: 'bar',
     data: {
       labels: [String(ano - 1), String(ano)], datasets: [
-        { label: 'Receitas', data: [anoAnt?.receitas || 0, anoAt?.receitas || 0], backgroundColor: '#2e7d32', borderRadius: 6 },
-        { label: 'Despesas', data: [anoAnt?.despesas || 0, anoAt?.despesas || 0], backgroundColor: '#c0392b', borderRadius: 6 }]
+        { label: 'Receitas', data: [anoAnt?.receitas || 0, anoAt?.receitas || 0], backgroundColor: '#2e7d32', borderRadius: 6, maxBarThickness: 30 },
+        { label: 'Despesas', data: [anoAnt?.despesas || 0, anoAt?.despesas || 0], backgroundColor: '#c0392b', borderRadius: 6, maxBarThickness: 30 }]
     },
-    options: opcoesGrafico()
+    options: {
+      ...opcoesGrafico(),
+      layout: { padding: { left: 8, right: 14, top: 18 } }
+    },
+    plugins: [resultadosRotuloRecente]
   });
 }
 
@@ -2370,6 +3264,10 @@ function corSegura(cor) { return /^#[0-9a-f]{6}$/i.test(cor || '') ? cor : '#888
 async function iniciarApp() {
   $('#tela-login').hidden = true; $('#app').hidden = false;
   atualizarPerfil();
+  const rodape = document.querySelector('.rodape-dica');
+  if (rodape) rodape.textContent = ['127.0.0.1', 'localhost'].includes(location.hostname)
+    ? 'Ambiente local · dados somente neste computador · confirme seus backups'
+    : 'Dados protegidos no banco configurado · confirme seus backups externos';
   const hoje = new Date();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);
@@ -2433,13 +3331,19 @@ document.addEventListener('click', event => {
     realizarProj: window.realizarProj, excluirProj: window.excluirProj,
     excluirProjeto: window.excluirProjeto, excluirEtapaProjeto: window.excluirEtapaProjeto,
     editarCategoria: window.editarCategoria, excluirCategoria: window.excluirCategoria };
-  const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
+  const actions2 = { excluirMovGado: window.excluirMovGado, abrirHistoricoConta: window.abrirHistoricoConta, editarParcela: window.editarParcela, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
+    trocarBrincoAnimal: window.trocarBrincoAnimal, venderAnimal: window.venderAnimal,
+    historicoAnimal: window.historicoAnimal, excluirAnimal: window.excluirAnimal,
     duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
-    excluirSilagem: window.excluirSilagem, excluirPlantio: window.excluirPlantio,
+    excluirSilagem: window.excluirSilagem, editarSilagem: window.editarSilagem, excluirPlantio: window.excluirPlantio,
+    editarLeiteVenda: window.editarLeiteVenda, excluirLeiteVenda: window.excluirLeiteVenda,
+    editarLeitePreco: window.editarLeitePreco, excluirLeitePreco: window.excluirLeitePreco,
+    editarTransacaoLeite: window.editarTransacaoLeite, excluirTransacaoLeite: window.excluirTransacaoLeite,
     editarCheck: window.editarCheck, excluirCheck: window.excluirCheck,
     editarEquipamento: window.editarEquipamento, atualizarHorimetro: window.atualizarHorimetro,
-    arquivarEquipamento: window.arquivarEquipamento, excluirManutencao: window.excluirManutencao,
+    editarManutencao: window.editarManutencao,
+    arquivarEquipamento: window.arquivarEquipamento, excluirEquipamentoArquivado: window.excluirEquipamentoArquivado, excluirManutencao: window.excluirManutencao,
     concluirManutencao: window.abrirConclusaoManutencao };
   if (button.dataset.acao === 'alternarEtapaProjeto')
     return Promise.resolve(window.alternarEtapaProjeto(Number(button.dataset.id), button.dataset.concluida !== 'true')).catch(e => toast(e.message, true));

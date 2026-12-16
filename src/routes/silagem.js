@@ -91,7 +91,7 @@ router.post('/', async (req, res) => {
   const b = req.body || {};
   const custo = b.custo == null || b.custo === '' ? 0 : Number(b.custo);
   const sacos = v.integer(b.sacos, 1) ? Number(b.sacos) : null;
-  const kgPorSaco = b.kg_por_saco !== undefined && b.kg_por_saco !== '' ? Number(b.kg_por_saco) : null;
+  const kgPorSaco = (b.kg_por_saco === undefined || b.kg_por_saco === null || b.kg_por_saco === '') ? null : Number(b.kg_por_saco);
   let toneladas = null;
   if (b.quantidade_toneladas !== undefined && b.quantidade_toneladas !== '') toneladas = Number(b.quantidade_toneladas);
   if (sacos && kgPorSaco) toneladas = (sacos * kgPorSaco) / 1000;
@@ -101,7 +101,7 @@ router.post('/', async (req, res) => {
     !v.money(custo, true) || !v.date(b.data) ||
     (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)) ||
     (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)))
-    return res.status(400).json({ erro: 'Dados de silagem inválidos. Informe toneladas ou sacos com kg por saco.' });
+    return res.status(400).json({ erro: 'Dados de silagem inválidos. Informe a quantidade em toneladas (ex.: 1 ou 1,5) ou sacos com kg por saco, evento, tipo e data.' });
   let localId = null;
   const client = await pool.connect();
   try {
@@ -137,8 +137,65 @@ router.delete('/plantios/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+router.put('/:id', async (req, res) => {
+  const b = req.body || {};
+  const custo = b.custo == null || b.custo === '' ? 0 : Number(b.custo);
+  const sacos = v.integer(b.sacos, 1) ? Number(b.sacos) : null;
+  const kgPorSaco = (b.kg_por_saco === undefined || b.kg_por_saco === null || b.kg_por_saco === '') ? null : Number(b.kg_por_saco);
+  let toneladas = null;
+  if (b.quantidade_toneladas !== undefined && b.quantidade_toneladas !== '') toneladas = Number(b.quantidade_toneladas);
+  if (sacos && kgPorSaco) toneladas = (sacos * kgPorSaco) / 1000;
+  if (!EVENTOS.includes(b.evento) || !v.text(b.tipo, 60) ||
+    !(toneladas > 0) || !v.money(toneladas, true) ||
+    (kgPorSaco !== null && !(kgPorSaco > 0 && kgPorSaco <= 5000)) ||
+    !v.money(custo, true) || !v.date(b.data) ||
+    (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)) ||
+    (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)))
+    return res.status(400).json({ erro: 'Dados de silagem inválidos.' });
+  let localId = null;
+  if (b.local_id) {
+    const { rows } = await pool.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
+    if (!rows[0]) return res.status(400).json({ erro: 'Local inválido.' });
+    localId = rows[0].id;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [atual] } = await client.query('SELECT * FROM silagem WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
+    if (!atual) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Registro de silagem não encontrado.' }); }
+    // valida estoque com a edição aplicada (registro em edição não consome seu próprio valor)
+    const { rows: [stock] } = await client.query(
+      `SELECT coalesce(sum(CASE WHEN evento IN ('colheita','producao') THEN quantidade_toneladas ELSE -quantidade_toneladas END),0)::numeric AS disponivel
+         FROM silagem WHERE usuario_id=$1 AND id<>$2`, [req.usuario.id, req.params.id]);
+    if (['uso', 'perda'].includes(b.evento) && Number(stock.disponivel) + 1e-9 < toneladas) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Estoque de silagem insuficiente para esta edição.', disponivel_t: Number(stock.disponivel) });
+    }
+    await client.query(
+      `UPDATE silagem SET local_id=$1, tipo=$2, evento=$3, quantidade_toneladas=$4, sacos=$5, kg_por_saco=$6, custo=$7, data=$8, observacoes=$9
+       WHERE id=$10 AND usuario_id=$11`,
+      [localId, b.tipo.trim(), b.evento, toneladas, sacos, kgPorSaco, custo, b.data, b.observacoes || null, req.params.id, req.usuario.id]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
+});
+
 router.delete('/:id', async (req, res) => {
-  return res.status(409).json({ erro: 'O histórico de silagem é preservado. Registre uma perda ou correção como nova movimentação.' });
+  if (req.query.confirmar !== '1')
+    return res.status(409).json({ erro: 'Confirme a exclusão (confirmar=1). O registro sai do estoque, mas a operação fica registrada no histórico.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [r] } = await client.query('DELETE FROM silagem WHERE id=$1 AND usuario_id=$2 RETURNING evento,tipo,quantidade_toneladas::float,data', [req.params.id, req.usuario.id]);
+    if (!r) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Registro de silagem não encontrado.' }); }
+    await client.query(
+      `INSERT INTO historico_silagem (usuario_id,tipo,detalhes) VALUES ($1,$2,$3)`,
+      [req.usuario.id, 'exclusao', `Registro excluído: ${r.evento} · ${r.tipo} · ${Number(r.quantidade_toneladas)} t em ${String(r.data).slice(0, 10)}.`]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
 });
 
 module.exports = router;

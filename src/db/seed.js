@@ -23,9 +23,13 @@ async function seed() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(
-      'INSERT INTO usuarios (username,password_hash,nome) VALUES ($1,$2,$3) ON CONFLICT (username) DO UPDATE SET nome=EXCLUDED.nome',
+    const { rows: [user] } = await client.query(
+      'INSERT INTO usuarios (username,password_hash,nome) VALUES ($1,$2,$3) ON CONFLICT (username) DO UPDATE SET nome=EXCLUDED.nome RETURNING id',
       [username, await bcrypt.hash(password, 12), nome]
+    );
+    await client.query(
+      'INSERT INTO leite_precos (usuario_id,preco_litro,vigencia) VALUES ($1,4.00,CURRENT_DATE) ON CONFLICT (usuario_id,vigencia) DO NOTHING',
+      [user.id]
     );
     if (process.env.RESET_ADMIN_PASSWORD === '1') {
       const { rows: [user] } = await client.query('SELECT id,password_hash FROM usuarios WHERE username=$1 FOR UPDATE', [username]);

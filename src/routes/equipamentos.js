@@ -92,6 +92,23 @@ router.patch('/:id/arquivar', async (req, res) => {
   res.json(rows[0]);
 });
 
+router.delete('/:id', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [equipamento] } = await client.query(
+      'DELETE FROM equipamentos WHERE id=$1 AND usuario_id=$2 AND ativo=false RETURNING id',
+      [req.params.id, req.usuario.id]);
+    if (!equipamento) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Somente equipamentos arquivados podem ser excluídos. Arquive primeiro para remover da lista.' });
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
+});
+
 router.post('/manutencoes', async (req, res) => {
   const b = req.body || {};
   const status = b.status || 'agendada';
@@ -149,6 +166,22 @@ router.post('/manutencoes', async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+router.put('/manutencoes/:id', async (req, res) => {
+  const b = req.body || {};
+  if (!v.integer(b.equipamento_id) || !v.text(b.titulo, 160) || !TIPOS_MANUTENCAO.includes(b.tipo))
+    return res.status(400).json({ erro: 'Informe equipamento, serviço e tipo válidos.' });
+  if (b.status || b.data_realizada || b.custo !== undefined || b.horimetro_real !== undefined)
+    return res.status(400).json({ erro: 'A edição não altera status nem dados de conclusão.' });
+  const { rows } = await pool.query(
+    `UPDATE manutencoes_equipamentos m SET equipamento_id=$1, titulo=$2, tipo=$3, data_prevista=$4, horimetro_previsto=$5, observacoes=$6
+     FROM equipamentos e
+     WHERE m.id=$7 AND m.usuario_id=$8 AND m.equipamento_id=e.id AND e.usuario_id=m.usuario_id AND m.status='agendada' AND e.ativo
+     RETURNING m.id`,
+    [b.equipamento_id, b.titulo.trim(), b.tipo, opcional(b.data_prevista), opcional(b.horimetro_previsto), opcional(b.observacoes)?.trim() || null, req.params.id, req.usuario.id]);
+  if (!rows[0]) return res.status(409).json({ erro: 'Somente manutenções agendadas de equipamentos ativos podem ser editadas.' });
+  res.json({ ok: true });
 });
 
 router.put('/manutencoes/:id/concluir', async (req, res) => {

@@ -136,14 +136,34 @@ router.delete('/dados-financeiros', async (req, res, next) => {
   try {
     await client.query('BEGIN');
     const uid = req.usuario.id;
+    // módulos da fazenda: leite, gado (animais/brincos e movimentos), silagem, equipamentos e checklist
+    const leiteVendas = await client.query('DELETE FROM leite_vendas WHERE usuario_id=$1', [uid]);
+    const leiteProducao = await client.query('DELETE FROM leite_producao WHERE usuario_id=$1', [uid]);
+    const leitePrecos = await client.query('DELETE FROM leite_precos WHERE usuario_id=$1', [uid]);
+    const leiteHistorico = await client.query('DELETE FROM leite_historico WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM historico_animais_gado WHERE usuario_id=$1', [uid]);
+    const animais = await client.query('DELETE FROM animais_gado WHERE usuario_id=$1', [uid]);
+    const movGado = await client.query('DELETE FROM mov_gado WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM locais_rebanho WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM historico_silagem WHERE usuario_id=$1', [uid]);
+    const silagem = await client.query('DELETE FROM silagem WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM plantios WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM configuracoes_silagem WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM manutencoes_equipamentos WHERE usuario_id=$1', [uid]);
+    const equipamentos = await client.query('DELETE FROM equipamentos WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM checklist WHERE usuario_id=$1', [uid]);
+    await client.query('DELETE FROM historico_contas_parcelas WHERE usuario_id=$1', [uid]);
+    await client.query("DELETE FROM parcelas_contas WHERE conta_id IN (SELECT id FROM contas_pagar WHERE usuario_id=$1)", [uid]);
+    await client.query('DELETE FROM contas_pagar WHERE usuario_id=$1', [uid]);
     const transacoes = await client.query('DELETE FROM transacoes WHERE usuario_id=$1', [uid]);
     const orcamentos = await client.query('DELETE FROM orcamentos WHERE usuario_id=$1', [uid]);
     const metas = await client.query('DELETE FROM metas WHERE usuario_id=$1', [uid]);
     const projetadas = await client.query('DELETE FROM despesas_projetadas WHERE usuario_id=$1', [uid]);
     const projetos = await client.query('DELETE FROM projetos_fazenda WHERE usuario_id=$1', [uid]);
     const saldoInicial = await client.query('DELETE FROM configuracoes_financeiras WHERE usuario_id=$1', [uid]);
+    await client.query("DELETE FROM configuracoes_app WHERE key='ultimo_backup'");
     await client.query('COMMIT');
-    res.json({ ok: true, removidos: { transacoes: transacoes.rowCount, orcamentos: orcamentos.rowCount, metas: metas.rowCount, despesasProjetadas: projetadas.rowCount, projetos: projetos.rowCount, saldoInicial: saldoInicial.rowCount } });
+    res.json({ ok: true, removidos: { transacoes: transacoes.rowCount, orcamentos: orcamentos.rowCount, metas: metas.rowCount, despesasProjetadas: projetadas.rowCount, projetos: projetos.rowCount, saldoInicial: saldoInicial.rowCount, animais: animais.rowCount, movimentosGado: movGado.rowCount, silagem: silagem.rowCount, equipamentos: equipamentos.rowCount, vendasLeite: leiteVendas.rowCount, precosLeite: leitePrecos.rowCount } });
   } catch (e) { await client.query('ROLLBACK'); next(e); }
   finally { client.release(); }
 });
@@ -281,6 +301,14 @@ router.get('/previsao-caixa', async (req, res) => {
          JOIN contas_pagar cp ON cp.id=p.conta_id
          CROSS JOIN hoje h
          WHERE cp.usuario_id=$1 AND NOT p.paga AND p.vencimento <= h.data + $2::int
+         UNION ALL
+         SELECT to_char(greatest(t.vencimento,h.data), 'YYYY-MM-DD'),
+                (t.vencimento < h.data), (t.vencimento IS NULL), 'receita'::text, t.valor::float,
+                'Venda de leite a receber'::text, 'Leite'::text
+         FROM leite_vendas lv
+         JOIN transacoes t ON t.id=lv.transacao_id
+         CROSS JOIN hoje h
+         WHERE lv.usuario_id=$1 AND t.status='pendente' AND t.vencimento IS NOT NULL AND t.vencimento <= h.data + $2::int
          UNION ALL
          SELECT to_char(d.data_prevista, 'YYYY-MM-DD'), false, false, 'despesa'::text,
                 d.valor::float, d.descricao, 'Despesa projetada'::text
@@ -481,6 +509,15 @@ router.get('/dashboard', async (req, res) => {
        WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pago' AND t.data BETWEEN $2 AND $3
        GROUP BY c.nome, c.cor ORDER BY total DESC`, [uid, de, ate]);
 
+    // Resumo do módulo Leite no período: litros vendidos e valor a receber (vendas pendentes).
+    const leite = await pool.query(
+      `SELECT
+         coalesce(sum(lv.litros),0)::float AS litros,
+         coalesce(sum(CASE WHEN t.status='pendente' THEN t.valor ELSE 0 END),0)::float AS a_receber,
+         coalesce(sum(CASE WHEN t.status='pago' THEN t.valor ELSE 0 END),0)::float AS recebido
+       FROM leite_vendas lv JOIN transacoes t ON t.id=lv.transacao_id
+       WHERE lv.usuario_id=$1 AND t.status<>'cancelado' AND lv.data_venda BETWEEN $2 AND $3`, [uid, de, ate]);
+
     res.json({
       periodo: { ano, mes, de, ate },
       resumo: {
@@ -492,7 +529,12 @@ router.get('/dashboard', async (req, res) => {
       },
       serie12: serie,
       despesasPorCategoria: catDesp,
-      pendentesProximas: proximasTodas
+      pendentesProximas: proximasTodas,
+      leite: {
+        litros: arredondar(leite.rows[0].litros),
+        a_receber: arredondar(leite.rows[0].a_receber),
+        recebido: arredondar(leite.rows[0].recebido)
+      }
     });
   } catch (e) {
     if (!e.status) console.error('Falha financeira:', e.code || e.message);
@@ -605,12 +647,34 @@ router.get('/armazenamento', async (req, res) => {
       usado_mb: +(bytes / 1024 / 1024).toFixed(2),
       limite_mb: LIMITE_ARMAZENAMENTO,
       percentual: Math.min(100, +((bytes / limite) * 100).toFixed(1)),
+      total_tabelas_mb: +(maiores.reduce((s, t) => s + Number(t.bytes), 0) / 1024 / 1024).toFixed(2),
       tabelas: maiores.map(t => ({ nome: t.tabela, registros: Number(t.registros), mb: +(Number(t.bytes) / 1024 / 1024).toFixed(2) }))
     });
   } catch (e) {
     if (!e.status) console.error('Falha armazenamento:', e.code || e.message);
     res.status(500).json({ erro: 'Erro ao consultar armazenamento.' });
   }
+});
+
+// GET /api/backup-status — data do último backup registrado no banco local
+router.get('/backup-status', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT value AS ultimo_backup FROM configuracoes_app WHERE key='ultimo_backup' LIMIT 1`);
+    res.json({ ultimo_backup: rows[0]?.ultimo_backup || null });
+  } catch {
+    res.json({ ultimo_backup: null });
+  }
+});
+
+// POST /api/backup-status — registra agora como data do último backup
+router.post('/backup-status', async (req, res) => {
+  try {
+    await pool.query(
+      `INSERT INTO configuracoes_app (key, value) VALUES ('ultimo_backup', to_char(now() AT TIME ZONE 'America/Sao_Paulo','YYYY-MM-DD HH24:MI'))
+       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`);
+    res.json({ ok: true });
+  } catch { res.status(500).json({ erro: 'Não foi possível registrar o backup.' }); }
 });
 
 module.exports = router;

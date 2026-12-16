@@ -284,15 +284,145 @@ ALTER TABLE silagem ADD COLUMN IF NOT EXISTS peso_kg NUMERIC(12,2);
 
 const MIGRACAO_INTEGRIDADE = `
 ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL;
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS valor_original NUMERIC(12,2);
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS saldo NUMERIC(12,2);
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS pago_acumulado NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS observacao TEXT;
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS abatimento_origem BOOLEAN NOT NULL DEFAULT false;
+UPDATE parcelas_contas SET valor_original=COALESCE(valor_original,valor),
+                              saldo=CASE WHEN paga THEN 0 ELSE COALESCE(saldo,valor) END,
+                              pago_acumulado=CASE WHEN paga THEN COALESCE(pago_acumulado,COALESCE(valor_original,valor)) ELSE COALESCE(pago_acumulado,0) END
+WHERE valor_original IS NULL OR saldo IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_parcelas_transacao ON parcelas_contas(transacao_id) WHERE transacao_id IS NOT NULL;
 ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS chave_idempotencia UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_movgado_idempotencia ON mov_gado(usuario_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_parcelas_conta_paga ON parcelas_contas(conta_id, paga);
+CREATE TABLE IF NOT EXISTS historico_contas_parcelas (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  conta_id INTEGER NOT NULL REFERENCES contas_pagar(id) ON DELETE CASCADE,
+  parcela_id INTEGER NOT NULL REFERENCES parcelas_contas(id) ON DELETE CASCADE,
+  tipo VARCHAR(30) NOT NULL,
+  motivo TEXT,
+  antes JSONB NOT NULL,
+  depois JSONB NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_historico_contas_parcelas ON historico_contas_parcelas(conta_id, criado_em DESC);
 `;
 
 const MIGRACAO_CATEGORIAS = `
 ALTER TABLE categorias DROP CONSTRAINT IF EXISTS categorias_nome_key;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_categorias_nome_tipo ON categorias(nome, tipo);
+`;
+
+const MIGRACAO_ANIMAIS = `
+CREATE TABLE IF NOT EXISTS animais_gado (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  numero_brinco VARCHAR(40) NOT NULL,
+  nome VARCHAR(120),
+  especie VARCHAR(10) NOT NULL DEFAULT 'bovino' CHECK (especie IN ('bovino','ovino')),
+  sexo VARCHAR(20) NOT NULL DEFAULT 'nao_informado' CHECK (sexo IN ('macho','femea','misto','nao_informado')),
+  raca VARCHAR(120),
+  data_nascimento DATE,
+  idade_estimada INTEGER,
+  origem VARCHAR(20) NOT NULL DEFAULT 'fazenda' CHECK (origem IN ('fazenda','comprado')),
+  data_compra DATE,
+  valor_compra NUMERIC(12,2) NOT NULL DEFAULT 0,
+  mae_brinco VARCHAR(40),
+  local_id INTEGER REFERENCES locais_rebanho(id) ON DELETE SET NULL,
+  peso_inicial NUMERIC(10,2),
+  foto TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo','vendido','morto','transferido')),
+  data_saida DATE,
+  causa_saida VARCHAR(200),
+  comprador VARCHAR(120),
+  valor_venda NUMERIC(12,2),
+  transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_animais_brinco_ativo ON animais_gado(usuario_id, numero_brinco) WHERE status='ativo';
+CREATE TABLE IF NOT EXISTS historico_animais_gado (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  animal_id INTEGER NOT NULL REFERENCES animais_gado(id) ON DELETE CASCADE,
+  tipo VARCHAR(40) NOT NULL,
+  descricao TEXT NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_historico_animais_gado ON historico_animais_gado(animal_id, criado_em DESC);
+CREATE TABLE IF NOT EXISTS configuracoes_app (
+  key VARCHAR(60) PRIMARY KEY,
+  value TEXT NOT NULL,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS historico_silagem (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo VARCHAR(30) NOT NULL,
+  detalhes TEXT NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE historico_contas_parcelas ADD COLUMN IF NOT EXISTS detalhes TEXT;
+`;
+
+const MIGRACAO_LEITE = `
+ALTER TABLE categorias ADD COLUMN IF NOT EXISTS sistema BOOLEAN NOT NULL DEFAULT false;
+UPDATE categorias SET sistema=true WHERE lower(trim(nome))='leite' AND tipo='receita';
+INSERT INTO categorias (nome,tipo,cor,sistema)
+VALUES ('Leite','receita','#4a90a4',true)
+ON CONFLICT (nome,tipo) DO UPDATE SET sistema=true;
+CREATE TABLE IF NOT EXISTS leite_precos (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  preco_litro NUMERIC(10,2) NOT NULL CHECK (preco_litro > 0),
+  vigencia DATE NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (usuario_id,vigencia)
+);
+CREATE TABLE IF NOT EXISTS leite_vendas (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  transacao_id INTEGER NOT NULL UNIQUE REFERENCES transacoes(id) ON DELETE CASCADE,
+  litros NUMERIC(12,2) NOT NULL CHECK (litros > 0),
+  preco_litro NUMERIC(10,2) NOT NULL CHECK (preco_litro > 0),
+  comprador VARCHAR(120),
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE leite_vendas ADD COLUMN IF NOT EXISTS data_venda DATE;
+ALTER TABLE leite_vendas ADD COLUMN IF NOT EXISTS litros_calculados BOOLEAN NOT NULL DEFAULT false;
+UPDATE leite_vendas SET data_venda = (criado_em AT TIME ZONE 'America/Sao_Paulo')::date WHERE data_venda IS NULL;
+ALTER TABLE leite_vendas ALTER COLUMN data_venda SET NOT NULL;
+CREATE TABLE IF NOT EXISTS leite_producao (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  produzidos NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (produzidos >= 0),
+  consumidos NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (consumidos >= 0),
+  bezerros NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (bezerros >= 0),
+  descartados NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (descartados >= 0),
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(usuario_id,data)
+);
+CREATE TABLE IF NOT EXISTS leite_historico (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo VARCHAR(30) NOT NULL,
+  detalhes TEXT NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO leite_vendas(usuario_id,transacao_id,litros,preco_litro,data_venda,litros_calculados)
+SELECT t.usuario_id,t.id,round(t.valor / p.preco_litro,2),p.preco_litro,t.data,true
+FROM transacoes t JOIN categorias c ON c.id=t.categoria_id AND lower(trim(c.nome))='leite' AND c.tipo='receita'
+JOIN LATERAL (SELECT preco_litro FROM leite_precos WHERE usuario_id=t.usuario_id AND vigencia<=t.data ORDER BY vigencia DESC LIMIT 1) p ON true
+WHERE t.tipo='receita' AND t.status<>'cancelado'
+  AND NOT EXISTS (SELECT 1 FROM leite_vendas lv WHERE lv.transacao_id=t.id);
+INSERT INTO leite_precos (usuario_id,preco_litro,vigencia)
+SELECT u.id,4.00,CURRENT_DATE FROM usuarios u
+WHERE NOT EXISTS (SELECT 1 FROM leite_precos p WHERE p.usuario_id=u.id);
 `;
 
 async function init() {
@@ -303,6 +433,8 @@ async function init() {
     await client.query(MIGRACAO_SILAGEM);
     await client.query(MIGRACAO_INTEGRIDADE);
     await client.query(MIGRACAO_CATEGORIAS);
+    await client.query(MIGRACAO_ANIMAIS);
+    await client.query(MIGRACAO_LEITE);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();

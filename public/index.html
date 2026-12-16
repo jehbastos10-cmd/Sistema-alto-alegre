@@ -12,8 +12,44 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/mobile.css">
 </head>
 <body>
+  <svg class="icone-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-farm" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10M9 20v-6h6v6"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></symbol>
+    <symbol id="icon-transfer" viewBox="0 0 24 24"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 20V10m8 10V4m8 16v-7M2 20h20"/></symbol>
+    <symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="icon-cow" viewBox="0 0 24 24"><path d="M3 10 2 6l5 2h10l5-2-1 5v5h-3l-1 4h-2l-1-4h-4l-1 4H7l-1-4H3z"/><path d="M7 8 5 5m12 3 2-3M8 12h.01M16 12h.01M9 15h6"/></symbol>
+    <symbol id="icon-milk" viewBox="0 0 24 24"><path d="M12 3c2 3 6 7 6 11a6 6 0 1 1-12 0c0-4 4-8 6-11Z"/><path d="M9 15a3 3 0 0 0 3 3"/></symbol>
+    <symbol id="icon-leaf" viewBox="0 0 24 24"><path d="M20 4C10 4 5 7 5 14a6 6 0 0 0 6 6c7 0 9-7 9-16Z"/><path d="M3 21c3-5 7-8 13-11"/></symbol>
+    <symbol id="icon-wrench" viewBox="0 0 24 24"><path d="M14 6a5 5 0 0 0-6 6l-4 4a2 2 0 0 0 3 3l4-4a5 5 0 0 0 6-6l-3 3-3-3 3-3Z"/></symbol>
+    <symbol id="icon-checklist" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M3 6l1 1 2-2m-3 7 1 1 2-2m-3 7 1 1 2-2"/></symbol>
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 7H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4"/></symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="icon-warning" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="icon-tag" viewBox="0 0 24 24"><path d="M20 13 13 20 3 10V4h6l11 9Z"/><circle cx="7.5" cy="8" r="1"/></symbol>
+    <symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="icon-money" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.7-.7-1.7-1-3-1-1.7 0-3 1-3 2.4s1.2 2 3 2.3 3 1 3 2.4-1.2 2.4-3 2.4c-1.2 0-2.3-.4-3-1.1M12 5.5v13"/></symbol>
+    <symbol id="icon-receipt" viewBox="0 0 24 24"><path d="M5 3 7 5l2-2 3 2 3-2 2 2 2-2v18l-3-2-2 2-3-2-3 2-2-2-2 2zM9 10h6m-6 4h6"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-archive" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="icon-package" viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z"/><path d="m3 8 9 5 9-5m-9 5v8m-4-16 9 5"/></symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2"/></symbol>
+    <symbol id="icon-sprout" viewBox="0 0 24 24"><path d="M12 21v-9m0 3c-5 0-8-3-8-8 5 0 8 3 8 8Zm0 3c0-5 3-8 8-8 0 5-3 8-8 8Z"/></symbol>
+  </svg>
   <!-- Tela de login -->
   <div id="tela-login" class="tela-login">
     <div class="login-cena" aria-hidden="true">
@@ -40,7 +76,7 @@
       <div class="cerca"></div>
     </div>
     <form id="form-login" class="login-card">
-      <h1>🚜 Fazenda Alto Alegre</h1>
+      <h1><svg class="icone-ui" aria-hidden="true"><use href="#icon-farm"></use></svg> Fazenda Alto Alegre</h1>
       <p class="sub">Controle Financeiro</p>
       <label>Usuário
         <input type="text" id="login-usuario" autocomplete="username" required>
@@ -63,30 +99,31 @@
   <div id="app" class="app" hidden>
     <aside class="sidebar" id="sidebar">
       <div class="marca">
-        <span class="marca-icone">🚜</span>
+        <span class="marca-icone"><svg class="icone-ui" aria-hidden="true"><use href="#icon-farm"></use></svg></span>
         <div><strong>Fazenda</strong><small>Alto Alegre</small></div>
       </div>
       <nav>
-        <a href="#" data-pagina="home" class="ativo">🏡 Home</a>
-        <a href="#" data-pagina="dashboard">📊 Dashboard</a>
-        <a href="#" data-pagina="transacoes">💰 Transações</a>
-        <a href="#" data-pagina="relatorios">📈 Relatórios</a>
-        <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
-        <a href="#" data-pagina="gado">🐄 Gado & Rebanho</a>
-        <a href="#" data-pagina="silagem">🌾 Silagem</a>
-        <a href="#" data-pagina="equipamentos">🛠️ Manutenção</a>
-        <a href="#" data-pagina="checklist">✅ Checklist</a>
-        <a href="#" data-pagina="contas">📅 Contas</a>
-        <a href="#" data-pagina="resultados">🏆 Resultados</a>
+        <a href="#" data-pagina="home" class="ativo"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-home"></use></svg><span>Home</span></a>
+        <a href="#" data-pagina="dashboard"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-dashboard"></use></svg><span>Dashboard</span></a>
+        <a href="#" data-pagina="transacoes"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-transfer"></use></svg><span>Transações</span></a>
+        <a href="#" data-pagina="relatorios"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-chart"></use></svg><span>Relatórios</span></a>
+        <a href="#" data-pagina="planejamento"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-target"></use></svg><span>Planejamento</span></a>
+        <a href="#" data-pagina="gado"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-cow"></use></svg><span>Gado & Rebanho</span></a>
+        <a href="#" data-pagina="leite"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-milk"></use></svg><span>Leite</span></a>
+        <a href="#" data-pagina="silagem"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-leaf"></use></svg><span>Silagem</span></a>
+        <a href="#" data-pagina="equipamentos"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-wrench"></use></svg><span>Manutenção</span></a>
+        <a href="#" data-pagina="checklist"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-checklist"></use></svg><span>Checklist</span></a>
+        <a href="#" data-pagina="contas"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg><span>Contas</span></a>
+        <a href="#" data-pagina="resultados"><svg class="icone-ui nav-icon" aria-hidden="true"><use href="#icon-trophy"></use></svg><span>Resultados</span></a>
       </nav>
-      <button id="btn-logout" class="btn btn-sair">Sair ⎋</button>
+      <button id="btn-logout" class="btn btn-sair"><svg class="icone-ui" aria-hidden="true"><use href="#icon-logout"></use></svg>Sair</button>
     </aside>
     <div class="veu-mobile" id="veu-mobile" hidden></div>
 
     <main class="principal">
       <header class="topo">
-        <button id="btn-menu" class="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
-        <h2 id="titulo-pagina" data-icone="🏡">Fazenda Alto Alegre</h2>
+        <button id="btn-menu" class="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false"><svg class="icone-ui" aria-hidden="true"><use href="#icon-menu"></use></svg></button>
+        <h2 id="titulo-pagina"><svg id="titulo-pagina-icone" class="icone-pagina icone-ui" aria-hidden="true"><use href="#icon-home"></use></svg><span id="titulo-pagina-texto">Fazenda Alto Alegre</span></h2>
         <div class="home-periodo" id="home-periodo">
           <button type="button" id="home-mes-anterior" aria-label="Mês anterior">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -97,6 +134,10 @@
           <button type="button" id="home-mes-proximo" aria-label="Próximo mês">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
           </button>
+        </div>
+        <div class="home-boas-vindas home-boas-vindas-desktop">
+          <strong id="home-saudacao-desktop"></strong>
+          <span id="home-frase-desktop"></span>
         </div>
         <div class="filtros-periodo">
           <select id="filtro-mes" aria-label="Mês"></select>
@@ -116,15 +157,21 @@
           <button type="button" id="btn-perfil-remover" hidden>Remover foto</button>
           <button type="button" id="btn-perfil-sair">Sair da conta</button>
         </div>
-        <div class="home-boas-vindas">
-          <strong id="home-saudacao">Boa noite, produtor.</strong>
-          <span id="home-frase">Resumo da fazenda</span>
-        </div>
         <span id="ola-usuario" class="ola"></span>
       </header>
 
       <!-- HOME -->
       <section id="pagina-home" class="pagina ativo" aria-label="Resumo da fazenda">
+      <div class="home-mobile-intro">
+        <div class="home-boas-vindas">
+          <strong id="home-saudacao">Boa noite, produtor.</strong>
+          <span id="home-frase">Resumo da fazenda</span>
+        </div>
+        <button class="home-fab" id="btn-home-trans" aria-label="Novo lançamento" title="Novo lançamento">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="home-fab-label">Novo lançamento</span>
+        </button>
+      </div>
         <div class="home-refresh-indicator" id="home-refresh-indicator" role="status" aria-live="polite" hidden>
           Solte para atualizar
         </div>
@@ -198,6 +245,7 @@
         <div class="dashboard-notas">
           <div><span class="dashboard-contexto">RESUMO DO PERÍODO</span><p>O saldo considera movimentações pagas; contas pendentes aparecem separadamente.</p></div>
           <span class="atualizado-em" id="dash-atualizado"></span>
+          <span class="atualizado-em" id="dash-backup"></span>
         </div>
         <div class="cards dashboard-kpis" id="cards-resumo"></div>
         <section class="card dashboard-previsao" id="previsao-caixa">
@@ -253,10 +301,14 @@
       <!-- TRANSAÇÕES -->
       <section id="pagina-transacoes" class="pagina">
         <div class="barra-acoes">
-          <input type="search" id="busca-trans" placeholder="🔎 Buscar por descrição...">
+          <input type="search" id="busca-trans" placeholder="Buscar por descrição...">
+          <button type="button" class="btn" id="btn-filtros-trans" aria-expanded="false" aria-controls="filtros-transacoes">Filtros</button>
+          <div id="filtros-transacoes" class="filtros-transacoes">
           <select id="filtro-tipo"><option value="">Todos os tipos</option><option value="receita">Receitas</option><option value="despesa">Despesas</option></select>
           <select id="filtro-status"><option value="">Todos os status</option><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
           <select id="filtro-cat-trans"></select>
+          <button type="button" class="btn" id="btn-limpar-filtros-trans">Limpar filtros</button>
+          </div>
           <button class="btn btn-primario" id="btn-nova-trans">+ Nova transação</button>
           <button class="btn btn-dourado" id="btn-importar">⬆ Importar planilha</button>
         </div>
@@ -282,11 +334,12 @@
         </div>
         <div class="cards" id="rel-resumo"></div>
         <div class="grade-graficos">
-          <div class="card grafico-card"><h3>Por categoria</h3><canvas id="graf-rel-cat"></canvas></div>
-          <div class="card tabela-card"><h3>Detalhamento</h3><table id="tabela-rel"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody></tbody></table></div>
+          <div class="card grafico-card"><h3>Receitas e despesas por categoria</h3><canvas id="graf-rel-cat"></canvas></div>
+          <div class="card tabela-card"><h3>Detalhamento por categoria</h3><table id="tabela-rel"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody></tbody></table></div>
         </div>
         <div class="card" id="card-armazenamento">
-          <h3>💾 Armazenamento do banco de dados</h3>
+          <h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-database"></use></svg> Armazenamento do banco de dados</h3>
+          <p class="armaz-separacao">Os dados da fazenda ficam no banco privado. O valor abaixo mede o espaço ocupado pelo banco; o restante da memória do navegador (cache, imagens de perfil, preferências) é local e não entra nesta conta.</p>
           <div class="barra-armazenamento"><div id="barra-armaz-fill" class="barra-armaz-fill"></div></div>
           <div class="armaz-info">
             <span id="armaz-texto">Consultando...</span>
@@ -312,8 +365,8 @@
 
         <div id="aba-orcamentos" class="aba ativo">
           <div class="barra-acoes">
-            <select id="orc-cat"></select>
-            <input type="text" id="orc-valor" data-num-format="moeda" inputmode="decimal" placeholder="Valor limite (R$)">
+            <label class="campo-com-label">Categoria<select id="orc-cat"></select></label>
+            <label class="campo-com-label">Valor limite (R$)<input type="text" id="orc-valor" data-num-format="moeda" inputmode="decimal"></label>
             <button class="btn btn-primario" id="btn-orc-salvar">Salvar orçamento</button>
           </div>
           <div class="card" id="lista-orcamentos"></div>
@@ -321,10 +374,12 @@
 
         <div id="aba-metas" class="aba">
           <form id="form-meta" class="barra-acoes form-linha">
-            <input type="text" id="meta-titulo" placeholder="Título da meta" required>
-            <input type="text" id="meta-alvo" data-num-format="moeda" inputmode="decimal" placeholder="Valor alvo (R$)" required>
-            <input type="text" id="meta-atual" data-num-format="moeda" inputmode="decimal" placeholder="Guardado (R$)">
-            <input type="date" id="meta-prazo">
+            <label class="campo-com-label">Título da meta<input type="text" id="meta-titulo" required></label>
+            <label class="campo-com-label">Valor alvo (R$)<input type="text" id="meta-alvo" data-num-format="moeda" inputmode="decimal" required></label>
+            <label class="campo-com-label">Valor guardado (R$)<input type="text" id="meta-atual" data-num-format="moeda" inputmode="decimal"></label>
+            <label for="meta-prazo" class="campo-com-label">Data-alvo
+              <input type="date" id="meta-prazo" aria-label="Data-alvo">
+            </label>
             <button class="btn btn-primario">Adicionar meta</button>
           </form>
           <div class="card" id="lista-metas"></div>
@@ -332,10 +387,10 @@
 
         <div id="aba-projetadas" class="aba">
           <form id="form-proj" class="barra-acoes form-linha">
-            <input type="text" id="proj-desc" placeholder="Descrição" required>
-            <input type="text" id="proj-valor" data-num-format="moeda" inputmode="decimal" placeholder="Valor (R$)" required>
-            <input type="date" id="proj-data" required>
-            <select id="proj-cat"></select>
+            <label class="campo-com-label">Descrição<input type="text" id="proj-desc" required></label>
+            <label class="campo-com-label">Valor (R$)<input type="text" id="proj-valor" data-num-format="moeda" inputmode="decimal" required></label>
+            <label class="campo-com-label">Data<input type="date" id="proj-data" required></label>
+            <label class="campo-com-label">Categoria<select id="proj-cat"></select></label>
             <button class="btn btn-primario">Adicionar</button>
           </form>
           <div class="card" id="lista-projetadas"></div>
@@ -347,20 +402,20 @@
             <p>Organize melhorias e investimentos em projetos, com orçamento, prazo e etapas acompanháveis. Exemplo: implantação da irrigação.</p>
           </div>
           <form id="form-projeto" class="card barra-acoes form-linha planejamento-projeto-form">
-            <input type="text" id="projeto-titulo" maxlength="120" placeholder="Nome do projeto" aria-label="Nome do projeto" required>
-            <input type="text" id="projeto-descricao" maxlength="200" placeholder="Objetivo ou descrição (opcional)" aria-label="Objetivo ou descrição">
-            <input type="text" id="projeto-orcamento" data-num-format="moeda" inputmode="decimal" placeholder="Orçamento estimado (R$)" aria-label="Orçamento estimado em reais">
-            <input type="date" id="projeto-prazo" aria-label="Prazo do projeto">
+            <label class="campo-com-label">Nome do projeto<input type="text" id="projeto-titulo" maxlength="120" required></label>
+            <label class="campo-com-label">Objetivo ou descrição (opcional)<input type="text" id="projeto-descricao" maxlength="200"></label>
+            <label class="campo-com-label">Orçamento estimado (R$)<input type="text" id="projeto-orcamento" data-num-format="moeda" inputmode="decimal"></label>
+            <label class="campo-com-label">Prazo do projeto<input type="date" id="projeto-prazo"></label>
             <button type="submit" class="btn btn-primario">Criar projeto</button>
           </form>
           <div id="lista-projetos" class="planejamento-projetos-lista"></div>
           <div class="card planejamento-etapa-form-card">
             <h3>Adicionar etapa ao projeto</h3>
             <form id="form-etapa-projeto" class="barra-acoes form-linha">
-              <select id="etapa-projeto" aria-label="Projeto da etapa"></select>
-              <input type="text" id="etapa-titulo" maxlength="120" placeholder="Nome da etapa" aria-label="Nome da etapa" required>
-              <input type="text" id="etapa-custo" data-num-format="moeda" inputmode="decimal" placeholder="Custo previsto (R$)" aria-label="Custo previsto em reais">
-              <input type="date" id="etapa-prazo" aria-label="Prazo da etapa">
+              <label class="campo-com-label">Projeto<select id="etapa-projeto"></select></label>
+              <label class="campo-com-label">Nome da etapa<input type="text" id="etapa-titulo" maxlength="120" required></label>
+              <label class="campo-com-label">Custo previsto (R$)<input type="text" id="etapa-custo" data-num-format="moeda" inputmode="decimal"></label>
+              <label class="campo-com-label">Prazo da etapa<input type="date" id="etapa-prazo"></label>
               <button type="submit" class="btn btn-primario" id="btn-etapa-projeto">Adicionar etapa</button>
             </form>
           </div>
@@ -376,6 +431,50 @@
           </form>
           <div class="card" id="lista-categorias"></div>
         </div>
+      </section>
+
+      <!-- LEITE -->
+      <section id="pagina-leite" class="pagina">
+        <section class="card leite-preco-card">
+          <div class="leite-preco-destaque">
+            <div>
+              <div class="rotulo"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-money"></use></svg> Preço de referência</div>
+              <div class="valor leite-preco-grande" id="leite-preco-atual">—</div>
+              <div class="detalhe" id="leite-preco-vigencia">Sem preço cadastrado</div>
+            </div>
+            <button type="button" class="btn btn-primario" id="btn-mudar-preco-leite">Mudar preço</button>
+          </div>
+          <form id="form-leite-preco" class="barra-acoes form-leite-preco" hidden>
+            <input type="hidden" id="leite-preco-editar-id">
+            <input type="text" id="leite-novo-preco" data-num-format="decimal2" inputmode="decimal" placeholder="Novo preço por litro (R$)" required>
+            <label class="campo-com-label">Vigência a partir de<input type="date" id="leite-vigencia" required></label>
+            <button type="submit" class="btn btn-primario">Salvar preço</button>
+            <button type="button" class="btn" id="btn-cancelar-leite-preco" hidden>Cancelar correção</button>
+          </form>
+          <div id="leite-precos-lista" class="leite-precos-lista" hidden></div>
+        </section>
+        <div class="cards" id="leite-resumo"></div>
+        <section class="card">
+          <div class="secao-manutencao-titulo"><h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-chart"></use></svg> Produção no período</h3><span>Valor recebido e litros calculados pelos lançamentos categoria Leite.</span></div>
+          <div class="leite-periodo barra-acoes">
+            <select id="leite-periodo">
+              <option value="7">Hoje e últimos 7 dias</option>
+              <option value="14" selected>Últimas 2 semanas</option>
+              <option value="30">Últimos 30 dias (mês)</option>
+            </select>
+          </div>
+          <div class="leite-grafico-wrap"><canvas id="leite-grafico" height="180"></canvas></div>
+        </section>
+        <section class="card">
+          <div class="secao-manutencao-titulo"><h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-history"></use></svg> Histórico de lançamentos Leite</h3><span>Clique para editar ou excluir em Lançamentos. Litros = valor ÷ preço vigente na data.</span></div>
+          <div id="leite-sem-preco" class="leite-sem-preco" role="status" hidden></div>
+          <div class="card tabela-card">
+            <table id="tabela-leite">
+              <thead><tr><th>Data</th><th>Valor</th><th>Preço/L usado</th><th>Litros calculados</th><th>Ações</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
       </section>
 
       <!-- SILAGEM -->
@@ -394,7 +493,7 @@
         </div>
         <div class="barra-acoes">
           <button class="btn btn-primario" id="btn-nova-silagem">+ Registrar silagem</button>
-          <button class="btn btn-dourado" id="btn-novo-plantio">🌱 Registrar plantio</button>
+          <button class="btn btn-dourado" id="btn-novo-plantio"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-sprout"></use></svg> Registrar plantio</button>
         </div>
         <div class="card tabela-card">
           <table id="tabela-silagem">
@@ -407,13 +506,13 @@
       <!-- MANUTENÇÃO -->
       <section id="pagina-equipamentos" class="pagina">
         <div class="manutencao-intro">
-          <span aria-hidden="true">🛠️</span>
+          <span aria-hidden="true"><svg class="icone-ui" viewBox="0 0 24 24"><use href="#icon-wrench"></use></svg></span>
           <div><strong>Cuide dos equipamentos e da estrutura da fazenda</strong><p>Agende serviços por data ou horímetro e mantenha custos e histórico em um só lugar. Os custos não são lançados automaticamente no financeiro.</p></div>
         </div>
         <div class="cards" id="equipamentos-resumo"></div>
         <div class="grade-manutencao">
           <section class="card">
-            <h3>🚜 Cadastrar equipamento</h3>
+            <h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-wrench"></use></svg> Cadastrar equipamento</h3>
             <form id="form-equipamento" class="form-manutencao">
               <label>Nome<input id="equip-nome" maxlength="120" placeholder="Ex.: Trator principal" required></label>
               <div class="campo-duplo">
@@ -434,7 +533,7 @@
             </form>
           </section>
           <section class="card">
-            <h3>📅 Agendar ou registrar manutenção</h3>
+            <h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-calendar"></use></svg> Agendar ou registrar manutenção</h3>
             <form id="form-manutencao" class="form-manutencao">
               <label>Equipamento<select id="man-equipamento" required></select></label>
               <div class="campo-duplo">
@@ -458,16 +557,17 @@
                 <label>Horímetro na conclusão (h)<input id="man-horimetro-real" type="text" data-num-format="decimal2" inputmode="decimal" placeholder="Opcional"></label>
               </div>
               <label>Observações<textarea id="man-observacoes" rows="2" maxlength="5000"></textarea></label>
+              <input type="hidden" id="manutencao-editar-id">
               <button type="submit" class="btn btn-primario">Salvar manutenção</button>
             </form>
           </section>
         </div>
         <section class="card">
-          <div class="secao-manutencao-titulo"><h3>🚜 Equipamentos cadastrados</h3><span>Atualize o horímetro para receber alertas preventivos.</span></div>
+          <div class="secao-manutencao-titulo"><h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-wrench"></use></svg> Equipamentos cadastrados</h3><span>Atualize o horímetro para receber alertas preventivos.</span></div>
           <div id="lista-equipamentos" class="lista-manutencao"></div>
         </section>
         <section class="card">
-          <div class="secao-manutencao-titulo"><h3>🧾 Manutenções e histórico</h3><span>Custos ficam registrados aqui e não são duplicados no financeiro.</span></div>
+          <div class="secao-manutencao-titulo"><h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-receipt"></use></svg> Manutenções e histórico</h3><span>Custos ficam registrados aqui e não são duplicados no financeiro.</span></div>
           <div id="lista-manutencoes" class="lista-manutencao"></div>
         </section>
       </section>
@@ -476,10 +576,12 @@
       <section id="pagina-checklist" class="pagina">
         <div class="barra-acoes">
           <form id="form-checklist" class="form-linha" style="flex:1">
-            <input type="text" id="check-titulo" placeholder="Novo item do checklist..." maxlength="200" required style="flex:1">
+            <label class="campo-com-label checklist-nova-tarefa">Nova tarefa
+              <input type="text" id="check-titulo" placeholder="Descreva a tarefa" maxlength="200" required style="flex:1">
+            </label>
             <button type="submit" class="btn btn-primario">Adicionar</button>
           </form>
-          <button class="btn btn-perigo" id="btn-apagar-checklist">🗑️ Apagar dados do checklist</button>
+          <button class="btn btn-perigo" id="btn-apagar-checklist">Apagar checklist</button>
         </div>
         <p class="atualizado-em" style="margin:8px 4px">✅ Itens marcados como feitos ficam arquivados por 1 dia e depois são apagados automaticamente do banco de dados.</p>
         <div class="card" id="lista-checklist"></div>
@@ -488,31 +590,39 @@
       <!-- GADO & REBANHO -->
       <section id="pagina-gado" class="pagina">
         <div class="sub-abas">
-          <button data-gado="rebanho" class="ativo">🐮 Rebanho</button>
-          <button data-gado="ovinos">🐑 Ovinos</button>
-          <button data-gado="historico">📜 Histórico</button>
-          <button data-gado="relatorio">📈 Relatório</button>
+          <button data-gado="rebanho" class="ativo"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-cow"></use></svg> Rebanho</button>
+          <button data-gado="ovinos"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-cow"></use></svg> Ovinos</button>
+          <button data-gado="historico"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-history"></use></svg> Histórico</button>
+          <button data-gado="relatorio"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-chart"></use></svg> Relatório</button>
         </div>
         <div id="aba-rebanho" class="aba ativo">
           <div class="cards" id="gado-resumo"></div>
           <div class="card" id="card-resumo-especies"></div>
           <div class="barra-acoes">
-            <button class="btn btn-primario" id="btn-entrada-gado">➕ Entrada de gado</button>
-            <button class="btn btn-dourado" id="btn-venda-gado">➖ Venda de gado</button>
-            <button class="btn" id="btn-saida-gado">⚠️ Saída (morte/consumo)</button>
-            <button class="btn" id="btn-sem-compra-gado">🐑🐴 Adicionar sem compra (já está na fazenda)</button>
-            <button class="btn" id="btn-novo-local">📍 Novo local</button>
+            <button class="btn btn-primario" id="btn-entrada-gado"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-plus"></use></svg> Entrada de gado</button>
+            <button class="btn btn-dourado" id="btn-venda-gado"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-minus"></use></svg> Venda de gado</button>
+            <button class="btn" id="btn-saida-gado"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-warning"></use></svg> Saída (morte/consumo)</button>
+            <button class="btn" id="btn-sem-compra-gado"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-cow"></use></svg> Adicionar sem compra (já está na fazenda)</button>
+            <button class="btn" id="btn-novo-local"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-pin"></use></svg> Novo local</button>
+            <button class="btn btn-primario" id="btn-cadastrar-animal"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-tag"></use></svg> Cadastrar animal</button>
+            <input type="search" id="buscar-brinco" placeholder="Buscar número do brinco" maxlength="40">
           </div>
-          <div class="card" id="card-locais-rebanho"><h3>📍 Fazendas e currais</h3><div id="lista-locais-rebanho"></div></div>
-          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar. Use os <strong>locais</strong> para saber quantas cabeças há em cada fazenda ou curral. Temos também <strong>🐑 ovinos</strong> — veja a aba Ovinos.</p></div>
+          <div class="card tabela-card">
+            <table id="tabela-animais-gado">
+              <thead><tr><th><button type="button" id="ordenar-brinco" class="btn">Brinco ⇅</button></th><th>Nome</th><th>Sexo</th><th>Raça</th><th>Local</th><th>Status</th><th>Ações</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="card" id="card-locais-rebanho"><h3><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-pin"></use></svg> Fazendas e currais</h3><div id="lista-locais-rebanho"></div></div>
+          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar. Use os <strong>locais</strong> para saber quantas cabeças há em cada fazenda ou curral. Temos também <strong>ovinos</strong> — veja a aba Ovinos.</p></div>
         </div>
         <div id="aba-ovinos" class="aba">
           <div class="cards" id="ovinos-resumo"></div>
           <div class="barra-acoes">
-            <button class="btn btn-primario" id="btn-entrada-ovino">➕ Entrada de ovelhas</button>
-            <button class="btn btn-dourado" id="btn-venda-ovino">➖ Venda de ovelhas</button>
-            <button class="btn" id="btn-saida-ovino">⚠️ Saída (morte/consumo)</button>
-            <button class="btn" id="btn-sem-compra-ovino">🐑 Adicionar sem compra (já está na fazenda)</button>
+            <button class="btn btn-primario" id="btn-entrada-ovino"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-plus"></use></svg> Entrada de ovelhas</button>
+            <button class="btn btn-dourado" id="btn-venda-ovino"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-minus"></use></svg> Venda de ovelhas</button>
+            <button class="btn" id="btn-saida-ovino"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-warning"></use></svg> Saída (morte/consumo)</button>
+            <button class="btn" id="btn-sem-compra-ovino"><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-cow"></use></svg> Adicionar sem compra (já está na fazenda)</button>
           </div>
           <div class="card tabela-card">
             <table id="tabela-ovinos">
@@ -527,6 +637,7 @@
             <select id="rel-gado-ano"></select>
           </div>
           <div class="cards" id="rel-gado-resumo"></div>
+          <div class="card" id="rel-gado-brincos"></div>
           <div class="grade-graficos">
             <div class="card grafico-card"><h3>Movimentação mensal (cabeças)</h3><canvas id="graf-gado-mensal"></canvas></div>
           <div class="card grafico-card"><h3>Por espécie (cabeças)</h3><canvas id="graf-gado-especie"></canvas></div>
@@ -535,7 +646,7 @@
         <div id="aba-historico" class="aba">
           <div class="barra-acoes">
             <select id="filtro-tipo-gado"><option value="">Todos os tipos</option><option value="entrada">Entradas</option><option value="venda">Vendas</option><option value="saida">Saídas</option></select>
-            <select id="filtro-especie-gado"><option value="">Bovinos e ovinos</option><option value="bovino">🐄 Bovinos</option><option value="ovino">🐑 Ovinos</option></select>
+            <select id="filtro-especie-gado"><option value="">Bovinos e ovinos</option><option value="bovino">Bovinos</option><option value="ovino">Ovinos</option></select>
             <select id="filtro-ano-gado"></select>
           </div>
           <div class="card tabela-card">
@@ -552,7 +663,7 @@
         <div class="cards" id="contas-resumo"></div>
         <div id="painel-contas-pagar" class="aba ativo">
           <div class="barra-acoes">
-            <button class="btn btn-primario" id="btn-nova-conta">+ Adicionar conta</button>
+            <button class="btn btn-primario" id="btn-nova-conta">+ Nova conta</button>
           </div>
           <div id="lista-contas-pagar"></div>
         </div>
@@ -567,29 +678,31 @@
         </div>
       </section>
       <footer class="rodape">
-        <span>🚜 <strong>Fazenda Alto Alegre</strong> — Controle Financeiro</span>
+        <span><svg class="icone-ui icon-inline" aria-hidden="true"><use href="#icon-farm"></use></svg> <strong>Fazenda Alto Alegre</strong> — Controle Financeiro</span>
         <span class="rodape-dica">Dados protegidos no seu banco privado · relatórios exportáveis a qualquer momento</span>
       </footer>
     </main>
-    <button class="home-fab" id="btn-home-trans" aria-label="Novo lançamento" title="Novo lançamento">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
     <nav class="mobile-nav" id="mobile-nav" aria-label="Navegação principal">
       <button type="button" class="mobile-nav-item ativo" data-pagina="home" aria-current="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+        <svg class="icone-ui" aria-hidden="true"><use href="#icon-home"></use></svg>
         <span>Home</span>
       </button>
       <button type="button" class="mobile-nav-item" data-pagina="transacoes">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="9"/></svg>
+        <svg class="icone-ui" aria-hidden="true"><use href="#icon-transfer"></use></svg>
         <span>Lançamentos</span>
       </button>
       <button type="button" class="mobile-nav-item" data-pagina="relatorios">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m8 10V5m8 14v-7"/><path d="M2 19h20"/></svg>
+        <svg class="icone-ui" aria-hidden="true"><use href="#icon-chart"></use></svg>
         <span>Relatórios</span>
       </button>
+      <button type="button" class="mobile-nav-item mobile-nav-novo" id="mobile-nav-novo" aria-label="Novo lançamento">
+        <svg class="icone-ui" aria-hidden="true"><use href="#icon-plus"></use></svg>
+        <span>+ Novo</span>
+      </button>
       <button type="button" class="mobile-nav-item mobile-nav-menu" id="mobile-nav-menu" aria-controls="sidebar" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <svg class="icone-ui" aria-hidden="true"><use href="#icon-menu"></use></svg>
         <span>Menu</span>
+        <small id="mobile-nav-page" aria-live="polite" hidden></small>
       </button>
     </nav>
   </div>
@@ -625,12 +738,83 @@
     </form>
   </dialog>
 
+  <dialog id="modal-animal-gado">
+    <form id="form-animal-gado" method="dialog">
+      <h3>Cadastrar animal por brinco</h3>
+      <div class="campo-duplo">
+        <label>Número do brinco<input type="text" id="animal-brinco" maxlength="40" required></label>
+        <label>Nome/apelido (opcional)<input type="text" id="animal-nome" maxlength="120"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Espécie<select id="animal-especie"><option value="bovino">Bovino</option><option value="ovino">Ovino</option></select></label>
+        <label>Sexo<select id="animal-sexo"><option value="nao_informado">Não informado</option><option value="macho">Macho</option><option value="femea">Fêmea</option></select></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Raça<input type="text" id="animal-raca" maxlength="120"></label>
+        <label>Piquete/local<select id="animal-local"><option value="">— sem local —</option></select></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Data de nascimento<input type="date" id="animal-nascimento"></label>
+        <label>Idade estimada (anos)<input type="text" id="animal-idade" data-num-format="inteiro" inputmode="numeric"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Origem<select id="animal-origem"><option value="fazenda">Nascido na fazenda</option><option value="comprado">Comprado</option></select></label>
+        <label>Data da compra<input type="date" id="animal-data-compra"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Valor da compra (R$)<input type="text" id="animal-valor-compra" data-num-format="moeda" inputmode="decimal"></label>
+        <label>Peso inicial<input type="text" id="animal-peso" data-num-format="decimal" inputmode="decimal"></label>
+      </div>
+      <label>Mãe pelo número do brinco<input type="text" id="animal-mae" maxlength="40"></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-animal">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Cadastrar animal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-troca-brinco">
+    <form id="form-troca-brinco" method="dialog">
+      <h3>Trocar número do brinco</h3>
+      <input type="hidden" id="troca-animal-id">
+      <label>Novo número do brinco<input type="text" id="troca-brinco-novo" maxlength="40" required></label>
+      <label>Observação<textarea id="troca-brinco-observacao" rows="2" maxlength="500"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-troca-brinco">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Trocar brinco</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-venda-animal">
+    <form id="form-venda-animal" method="dialog">
+      <h3>Vender animal</h3>
+      <input type="hidden" id="venda-animal-id">
+      <div class="campo-duplo">
+        <label>Data da venda<input type="date" id="venda-animal-data" required></label>
+        <label>Valor (R$)<input type="text" id="venda-animal-valor" data-num-format="moeda" inputmode="decimal" required></label>
+      </div>
+      <label>Comprador<input type="text" id="venda-animal-comprador" maxlength="120"></label>
+      <label>Forma de pagamento<select id="venda-animal-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option></select></label>
+      <label><input type="checkbox" id="venda-animal-gerar-receita" checked> Gerar receita na categoria Gado</label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-venda-animal">Cancelar</button>
+        <button type="submit" class="btn btn-dourado">Confirmar venda</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-historico-animal">
+    <div class="modal-historico-cabecalho"><h3>Histórico do animal</h3><button type="button" class="btn" id="btn-fechar-historico-animal">Fechar</button></div>
+    <div id="lista-historico-animal" class="lista-historico-conta"></div>
+  </dialog>
+
   <!-- Modal de movimento de gado -->
   <dialog id="modal-gado">
     <form id="form-gado" method="dialog">
       <h3 id="gado-modal-titulo">Registrar movimento de gado</h3>
       <label>Espécie
-        <select id="gado-especie"><option value="bovino">🐄 Bovino (gado)</option><option value="ovino">🐑 Ovino (ovelhas)</option></select>
+        <select id="gado-especie"><option value="bovino">Bovino (gado)</option><option value="ovino">Ovino (ovelhas)</option></select>
       </label>
       <label>Descrição<input type="text" id="gado-desc" placeholder="Ex.: Compra de 20 bois magros do Sr. João" required maxlength="200"></label>
       <div class="campo-duplo">
@@ -679,7 +863,7 @@
       </div>
       <div class="campo-duplo">
         <label>1º vencimento<input type="date" id="cp-venc" required></label>
-        <label>Local / fornecedor<input type="text" id="cp-local" maxlength="120"></label>
+        <label>Local / fornecedor (opcional)<input type="text" id="cp-local" maxlength="120" placeholder="Pode ficar em branco"></label>
       </div>
       <label>Forma de pagamento
         <select id="cp-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
@@ -692,10 +876,63 @@
     </form>
   </dialog>
 
+  <dialog id="modal-editar-parcela">
+    <form id="form-editar-parcela" method="dialog">
+      <h3>Editar parcela</h3>
+      <input type="hidden" id="edit-parcela-id">
+      <div class="campo-duplo">
+        <label>Valor (R$)<input type="text" id="edit-parcela-valor" data-num-format="moeda" inputmode="decimal" required></label>
+        <label>Vencimento<input type="date" id="edit-parcela-vencimento" required></label>
+      </div>
+      <label>Observação<textarea id="edit-parcela-observacao" rows="2" maxlength="5000"></textarea></label>
+      <label>Como aplicar a diferença
+        <select id="edit-parcela-distribuicao">
+           <option value="true">Abater/adicionar a diferença na próxima parcela restante</option>
+          <option value="false">Alterar somente esta parcela</option>
+        </select>
+      </label>
+      <label>Motivo curto opcional<input type="text" id="edit-parcela-motivo" maxlength="200"></label>
+      <div id="edit-parcela-preview" class="parcela-preview" hidden></div>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-editar-parcela">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Ver prévia</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-pagar-parcela">
+    <form id="form-pagar-parcela" method="dialog">
+      <h3>Pagar parcela</h3>
+      <input type="hidden" id="pay-parcela-id">
+      <div class="campo-duplo">
+        <label>Valor pago (R$)<input type="text" id="pay-parcela-valor" data-num-format="moeda" inputmode="decimal" required></label>
+        <label>Data do pagamento<input type="date" id="pay-parcela-data" required></label>
+      </div>
+      <label>Forma de pagamento
+        <select id="pay-parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+      </label>
+      <label>Motivo curto opcional<input type="text" id="pay-parcela-motivo" maxlength="200"></label>
+      <div id="pay-parcela-preview" class="parcela-preview" hidden></div>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-pagar-parcela">Cancelar</button>
+        <button type="submit" class="btn btn-primario" id="btn-confirmar-pagar-parcela">Confirmar pagamento</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-historico-conta">
+    <div class="modal-historico-cabecalho">
+      <h3 id="modal-historico-conta-titulo">Histórico da conta</h3>
+      <button type="button" class="btn" id="btn-fechar-historico-conta">Fechar</button>
+    </div>
+    <div id="lista-historico-conta" class="lista-historico-conta"></div>
+  </dialog>
+
   <!-- Modal de silagem -->
   <dialog id="modal-silagem">
     <form id="form-silagem" method="dialog">
-      <h3>Registrar silagem</h3>
+      <h3 id="silagem-modal-titulo">Registrar silagem</h3>
+      <input type="hidden" id="silagem-editar-id">
       <div class="campo-duplo">
         <label>Evento
           <select id="sil-evento"><option value="colheita">Colheita (produção)</option><option value="producao">Produção de silagem</option><option value="uso">Uso (consumo)</option><option value="perda">Perda</option></select>
@@ -719,6 +956,7 @@
         <label>Custo (R$, opcional)<input type="text" id="sil-custo" data-num-format="moeda" inputmode="decimal"></label>
       </div>
       <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-edicao-silagem" hidden>Cancelar edição</button>
         <button type="button" class="btn" id="btn-cancelar-silagem">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>
       </div>
@@ -783,7 +1021,7 @@
   <dialog id="modal-apagar-dados">
     <form id="form-apagar-dados" method="dialog">
       <h3>Apagar todos os seus dados financeiros?</h3>
-      <p>Esta ação é permanente. Baixe o Excel geral antes de continuar. Para confirmar, digite <strong>APAGAR MEUS DADOS</strong>.</p>
+      <p>Esta ação é permanente. Baixe o Excel geral antes de continuar. Remove movimentações, saldo inicial, orçamentos, metas, despesas previstas, projetos, contas, animais e brincos, silagem, equipamentos e dados do módulo Leite; seu login e as categorias fixas ficam. Para confirmar, digite <strong>APAGAR MEUS DADOS</strong>.</p>
       <label>Confirmação<input id="confirmacao-apagar" type="text" autocomplete="off" required></label>
       <div class="modal-acoes"><button type="button" class="btn" id="btn-cancelar-apagar">Cancelar</button><button class="btn btn-perigo">Apagar permanentemente</button></div>
     </form>
@@ -796,6 +1034,30 @@
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-editar-check">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar alteração</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-editar-transacao">
+    <form id="form-editar-transacao" method="dialog">
+      <h3>Editar lançamento</h3>
+      <input type="hidden" id="edit-trans-id">
+      <div class="campo-duplo">
+        <label>Descrição<input type="text" id="edit-trans-descricao" maxlength="200" required></label>
+        <label>Categoria<select id="edit-trans-categoria"></select></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Valor (R$)<input type="text" id="edit-trans-valor" data-num-format="moeda" inputmode="decimal" required></label>
+        <label>Data<input type="date" id="edit-trans-data" required></label>
+      </div>
+      <p class="campo-dica leite-calculo-preview" id="edit-trans-leite-preview" role="status" aria-live="polite" hidden></p>
+      <div class="campo-duplo">
+        <label>Status<select id="edit-trans-status"><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select></label>
+        <label>Forma de pagamento<select id="edit-trans-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option></select></label>
+      </div>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-editar-trans">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar alterações</button>
       </div>
     </form>
   </dialog>

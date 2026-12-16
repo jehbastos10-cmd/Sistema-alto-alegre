@@ -4,6 +4,12 @@ const { autenticar } = require('../middleware/auth');
 const v = require('../validation');
 const hojeSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
+async function sincronizarLeite(client, t, uid) {
+  // Nova regra (parte 13): Leite é medido pelas transações categoria Leite.
+  // Nada é espelhado em tabelas auxiliares; litros são calculados na consulta.
+  return null;
+}
+
 const router = express.Router();
 router.use(autenticar);
 
@@ -66,6 +72,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const erros = validar(req.body || {});
   if (erros.length) return res.status(400).json({ erro: erros.join(' ') });
+  let client;
   try {
     const b = req.body;
     if (b.categoria_id) {
@@ -75,38 +82,47 @@ router.post('/', async (req, res) => {
     const projetoId = b.projeto_id || null;
     if (!await validarProjeto(req.usuario.id, b.tipo, projetoId))
       return res.status(400).json({ erro: 'Escolha um projeto válido para uma despesa.' });
-    const { rows } = await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
       `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes, projeto_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [req.usuario.id, b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
       b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null, projetoId]
     );
+    const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
+    if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
+    await client.query('COMMIT');
     res.status(201).json(rows[0]);
   } catch (e) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error(e);
     res.status(500).json({ erro: 'Erro ao criar transação.' });
-  }
+  } finally { client?.release(); }
 });
 
 // PUT /api/transacoes/:id
 router.put('/:id', async (req, res) => {
   const erros = validar(req.body || {});
   if (erros.length) return res.status(400).json({ erro: erros.join(' ') });
+  let client;
   try {
     const b = req.body;
-    const { rows: [atual] } = await pool.query(
-      'SELECT projeto_id FROM transacoes WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
-    if (!atual) return res.status(404).json({ erro: 'Transação não encontrada.' });
     if (b.categoria_id) {
       const c = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND tipo=$2', [b.categoria_id,b.tipo]);
       if (!c.rowCount) return res.status(400).json({ erro: 'Categoria incompatível com o tipo.' });
     }
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows: [atual] } = await client.query(
+      'SELECT projeto_id FROM transacoes WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
+    if (!atual) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Transação não encontrada.' }); }
     const projetoId = b.projeto_id === undefined
       ? (b.tipo === 'despesa' ? atual.projeto_id : null)
       : (b.projeto_id || null);
     if (!await validarProjeto(req.usuario.id, b.tipo, projetoId))
       return res.status(400).json({ erro: 'Escolha um projeto válido para uma despesa.' });
-    const { rows } = await pool.query(
+    const { rows } = await client.query(
       `UPDATE transacoes SET tipo=$1, categoria_id=$2, descricao=$3, valor=$4, data=$5,
               vencimento=$6, status=$7, forma_pagamento=$8, observacoes=$9,
               projeto_id=$10, atualizado_em=now()
@@ -115,12 +131,15 @@ router.put('/:id', async (req, res) => {
       b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null,
       projetoId, req.params.id, req.usuario.id]
     );
-    if (!rows[0]) return res.status(404).json({ erro: 'Transação não encontrada.' });
+    const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
+    if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
+    await client.query('COMMIT');
     res.json(rows[0]);
   } catch (e) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error(e);
     res.status(500).json({ erro: 'Erro ao atualizar transação.' });
-  }
+  } finally { client?.release(); }
 });
 
 // DELETE /api/transacoes/:id

@@ -5,7 +5,7 @@ const v = require('../validation');
 
 const router = express.Router();
 router.use(autenticar);
-for (const method of ['get', 'post', 'delete']) {
+for (const method of ['get', 'post', 'patch', 'delete']) {
   const original = router[method].bind(router);
   router[method] = (path, handler) => original(path, (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch(next));
 }
@@ -36,17 +36,21 @@ async function categoriaCompraGado(client) {
 // GET /api/gado — rebanho consolidado + movimentações (todas; o frontend filtra por ano)
 router.get('/', async (req, res) => {
   const uid = req.usuario.id;
-  const [{ rows: movs }, { rows: locais }] = await Promise.all([
+  const [{ rows: movs }, { rows: locais }, { rows: animais }] = await Promise.all([
     pool.query(
       `SELECT m.*, (t.id IS NOT NULL) AS tem_transacao, l.nome AS local_nome
        FROM mov_gado m LEFT JOIN transacoes t ON t.id = m.transacao_id
        LEFT JOIN locais_rebanho l ON l.id = m.local_id
        WHERE m.usuario_id=$1 ORDER BY m.data DESC, m.id DESC`, [uid]),
-    pool.query('SELECT * FROM locais_rebanho WHERE usuario_id=$1 ORDER BY nome', [uid])
+    pool.query('SELECT * FROM locais_rebanho WHERE usuario_id=$1 ORDER BY nome', [uid]),
+    pool.query(`SELECT id,numero_brinco,nome,especie,status,valor_venda::float,local_id,criado_em FROM animais_gado WHERE usuario_id=$1`, [uid])
   ]);
-  const rebanho = { cabecas: 0, entradas: 0, saidas: 0, vendas_qtd: 0, vendas_valor: 0, compras_valor: 0 };
+  const rebanho = { cabecas: 0, entradas: 0, saidas: 0, vendas_qtd: 0, vendas_valor: 0, compras_valor: 0, cadastros: 0, brincos_usados: 0, brincos_livres: null };
   const porEspecie = { bovino: 0, ovino: 0 };
   const porLocal = new Map();
+  const vendasAnimais=animais.filter(a=>a.status==='vendido').reduce((s,a)=>s+Number(a.valor_venda||0),0);
+  const brincosUsados = animais.filter(a=>a.status==='ativo').length;
+  rebanho.brincos_usados = brincosUsados;
   for (const l of locais) porLocal.set(l.id, { id: l.id, nome: l.nome, tipo: l.tipo, cabecas: 0 });
   for (const m of movs) {
     const sinal = m.tipo === 'entrada' ? 1 : -1;
@@ -59,7 +63,161 @@ router.get('/', async (req, res) => {
     const esp = m.especie === 'ovino' ? 'ovino' : 'bovino';
     porEspecie[esp] += sinal * m.quantidade;
   }
-  res.json({ movimentos: movs, locais, rebanho, por_especie: porEspecie, por_local: [...porLocal.values()] });
+  for(const a of animais.filter(x=>x.status==='ativo')){
+    rebanho.cabecas++;
+    porEspecie[a.especie==='ovino'?'ovino':'bovino']++;
+    if(a.local_id&&porLocal.has(a.local_id))porLocal.get(a.local_id).cabecas++;
+  }
+  // Animais individuais cadastrados por brinco contam como entrada no card,
+  // e o cadastro também aparece no histórico do relatório (abaixo).
+  rebanho.cadastros = brincosUsados;
+  rebanho.entradas += brincosUsados;
+  rebanho.vendas_valor+=vendasAnimais;
+  // cadastros por brinco aparecem como movimentos de entrada no histórico e no relatório
+  const movsAnimais = animais
+    .filter(a => a.status === 'ativo')
+    .map(a => ({
+      id: 'animal_' + a.id, especie: a.especie || 'bovino', tipo: 'entrada',
+      descricao: `Animal cadastrado · brinco ${a.numero_brinco}${a.nome ? ' · ' + a.nome : ''}`,
+      quantidade: 1, peso_medio_arrobas: null, valor: 0, parceiro: null, data: new Date(a.criado_em).toISOString().slice(0, 10),
+      observacoes: null, local_id: a.local_id, tem_transacao: false, movimento_brinco: true
+    }));
+  const movsTodos = [...movsAnimais, ...movs].sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.id).localeCompare(String(a.id)));
+  res.json({ movimentos: movsTodos, animais, locais, rebanho, por_especie: porEspecie, por_local: [...porLocal.values()] });
+});
+
+// ---------- Animais individuais e brincos ----------
+router.get('/animais', async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT a.*, l.nome AS local_nome
+     FROM animais_gado a LEFT JOIN locais_rebanho l ON l.id=a.local_id
+     WHERE a.usuario_id=$1
+     ORDER BY CASE WHEN a.numero_brinco ~ '^[0-9]+$' THEN a.numero_brinco::numeric END NULLS LAST,
+              a.numero_brinco, a.id`, [req.usuario.id]);
+  const { rows: historico } = await pool.query(
+    `SELECT h.*, u.nome AS usuario_nome
+     FROM historico_animais_gado h JOIN usuarios u ON u.id=h.usuario_id
+     WHERE h.usuario_id=$1 ORDER BY h.criado_em DESC`, [req.usuario.id]);
+  res.json({ animais: rows, historico });
+});
+
+router.post('/animais', async (req, res) => {
+  const b=req.body||{};
+  const brinco=String(b.numero_brinco||'').trim();
+  if (!brinco || brinco.length>40) return res.status(400).json({erro:'Informe o número do brinco.'});
+  if (!['bovino','ovino'].includes(b.especie||'bovino')) return res.status(400).json({erro:'Espécie inválida.'});
+  if (b.sexo!==undefined && !SEXOS.includes(b.sexo)) return res.status(400).json({erro:'Sexo inválido.'});
+  if (b.data_nascimento && !v.date(b.data_nascimento)) return res.status(400).json({erro:'Data de nascimento inválida.'});
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ativo=await client.query(
+      `SELECT id,nome,numero_brinco FROM animais_gado WHERE usuario_id=$1 AND numero_brinco=$2 AND status='ativo'`,
+      [req.usuario.id,brinco]);
+    if (ativo.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({erro:`O brinco ${brinco} já está ativo no animal ${ativo.rows[0].nome||'sem nome'} (brinco ${ativo.rows[0].numero_brinco}).`,animal:ativo.rows[0]});
+    }
+    const saido=await client.query(
+      `SELECT nome,numero_brinco,status,data_saida FROM animais_gado
+       WHERE usuario_id=$1 AND numero_brinco=$2 AND status IN ('vendido','morto','transferido')
+       ORDER BY data_saida DESC NULLS LAST LIMIT 1`,
+      [req.usuario.id,brinco]);
+    if (saido.rows[0] && b.confirmar_reaproveitamento!==true) {
+      await client.query('ROLLBACK');
+      const s=saido.rows[0];
+      return res.status(409).json({
+        erro:`O brinco ${brinco} pertenceu ao animal ${s.nome||'sem nome'} e saiu em ${s.data_saida||'data não informada'} (${s.status}). Confirme o reaproveitamento.`,
+        reaproveitamento:true,animal_anterior:s
+      });
+    }
+    let localId=null;
+    if (b.local_id) {
+      const l=await client.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2',[b.local_id,req.usuario.id]);
+      if (!l.rows[0]) {await client.query('ROLLBACK'); return res.status(400).json({erro:'Local inválido.'});}
+      localId=l.rows[0].id;
+    }
+    const {rows:[animal]}=await client.query(
+      `INSERT INTO animais_gado
+       (usuario_id,numero_brinco,nome,especie,sexo,raca,data_nascimento,idade_estimada,origem,data_compra,valor_compra,mae_brinco,local_id,peso_inicial,foto)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      [req.usuario.id,brinco,String(b.nome||'').trim()||null,b.especie||'bovino',b.sexo||'nao_informado',
+       String(b.raca||'').trim()||null,b.data_nascimento||null,b.idade_estimada?Number(b.idade_estimada):null,
+       b.origem||'fazenda',b.data_compra||null,b.valor_compra?Number(b.valor_compra):0,String(b.mae_brinco||'').trim()||null,
+       localId,b.peso_inicial?Number(b.peso_inicial):null,b.foto||null]);
+    await client.query(
+      'INSERT INTO historico_animais_gado (usuario_id,animal_id,tipo,descricao) VALUES ($1,$2,$3,$4)',
+      [req.usuario.id,animal.id,'cadastro',`Animal cadastrado com brinco ${brinco}${b.nome?' · '+b.nome:''}`]);
+    await client.query('COMMIT');
+    res.status(201).json(animal);
+  } catch(e) {
+    await client.query('ROLLBACK');
+    if(e.code==='23505') return res.status(409).json({erro:`O brinco ${brinco} já está ativo em outro animal.`});
+    throw e;
+  } finally {client.release();}
+});
+
+router.patch('/animais/:id/brinco', async(req,res)=>{
+  const b=req.body||{}; const novo=String(b.numero_brinco||'').trim();
+  if(!novo) return res.status(400).json({erro:'Informe o novo número do brinco.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const a=await client.query('SELECT * FROM animais_gado WHERE id=$1 AND usuario_id=$2 FOR UPDATE',[req.params.id,req.usuario.id]);
+    if(!a.rows[0]){await client.query('ROLLBACK');return res.status(404).json({erro:'Animal não encontrado.'});}
+    const antigo=a.rows[0].numero_brinco;
+    if(novo===antigo){await client.query('ROLLBACK');return res.status(409).json({erro:'O novo número é igual ao atual.'});}
+    const ativo=await client.query(`SELECT id,nome FROM animais_gado WHERE usuario_id=$1 AND numero_brinco=$2 AND status='ativo' AND id<>$3`,
+      [req.usuario.id,novo,req.params.id]);
+    if(ativo.rows[0]){await client.query('ROLLBACK');return res.status(409).json({erro:`O brinco ${novo} já está ativo no animal ${ativo.rows[0].nome||'sem nome'}.`,animal:ativo.rows[0]});}
+    const saido=await client.query(`SELECT nome,status,data_saida FROM animais_gado WHERE usuario_id=$1 AND numero_brinco=$2 AND status IN ('vendido','morto','transferido') LIMIT 1`,
+      [req.usuario.id,novo]);
+    if(saido.rows[0]&&b.confirmar_reaproveitamento!==true){await client.query('ROLLBACK');const s=saido.rows[0];return res.status(409).json({erro:`O brinco ${novo} pertenceu a ${s.nome||'um animal'} e saiu em ${s.data_saida||'data não informada'} (${s.status}). Confirme o reaproveitamento.`,reaproveitamento:true,animal_anterior:s});}
+    await client.query(`UPDATE animais_gado SET numero_brinco=$1,atualizado_em=now() WHERE id=$2`,
+      [novo,req.params.id]);
+    await client.query('INSERT INTO historico_animais_gado (usuario_id,animal_id,tipo,descricao) VALUES ($1,$2,$3,$4)',
+      [req.usuario.id,req.params.id,'troca_brinco',`Brinco alterado de ${antigo} para ${novo}${b.observacao?' · '+String(b.observacao).slice(0,500):''}`]);
+    await client.query('COMMIT');
+    res.json({ok:true,numero_brinco:novo});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+});
+
+router.patch('/animais/:id/vender', async(req,res)=>{
+  const b=req.body||{}; const valor=Number(b.valor)||0;
+  if(!v.date(b.data)||valor<=0||!v.money(valor))return res.status(400).json({erro:'Informe data e valor válidos da venda.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const a=await client.query('SELECT * FROM animais_gado WHERE id=$1 AND usuario_id=$2 FOR UPDATE',[req.params.id,req.usuario.id]);
+    if(!a.rows[0]){await client.query('ROLLBACK');return res.status(404).json({erro:'Animal não encontrado.'});}
+    const animal=a.rows[0]; let transacaoId=animal.transacao_id;
+    if(b.gerar_receita!==false){
+      const cat=await client.query(`INSERT INTO categorias (nome,tipo,cor) VALUES ('Gado','receita','#6d4c41') ON CONFLICT (nome,tipo) DO UPDATE SET nome=categorias.nome RETURNING id`);
+      const t=await client.query(`INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,observacoes)
+        VALUES ($1,'receita',$2,$3,$4,$5,'pago',$6,$7) RETURNING id`,
+        [req.usuario.id,cat.rows[0].id,`Venda do animal ${animal.numero_brinco}${animal.nome?' · '+animal.nome:''}`,valor,b.data,b.forma_pagamento||'dinheiro',b.comprador?`Comprador: ${String(b.comprador).slice(0,120)}`:null]);
+      transacaoId=t.rows[0].id;
+    }
+    await client.query(`UPDATE animais_gado SET status='vendido',data_saida=$1,comprador=$2,valor_venda=$3,transacao_id=$4,atualizado_em=now() WHERE id=$5`,
+      [b.data,String(b.comprador||'').trim()||null,valor,transacaoId,req.params.id]);
+    await client.query('INSERT INTO historico_animais_gado (usuario_id,animal_id,tipo,descricao) VALUES ($1,$2,$3,$4)',
+      [req.usuario.id,req.params.id,'venda',`Venda em ${b.data} por R$ ${valor.toFixed(2).replace('.',',')}${b.comprador?' · comprador '+String(b.comprador).slice(0,120):''}${b.gerar_receita!==false?' · receita gerada na categoria Gado':' · receita não gerada'}`]);
+    await client.query('COMMIT');
+    res.json({ok:true,status:'vendido',transacao_id:transacaoId});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+});
+
+router.delete('/animais/:id', async(req,res)=>{
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const a=await client.query('SELECT transacao_id FROM animais_gado WHERE id=$1 AND usuario_id=$2 FOR UPDATE',[req.params.id,req.usuario.id]);
+    if(!a.rows[0]){await client.query('ROLLBACK');return res.status(404).json({erro:'Animal não encontrado.'});}
+    if(a.rows[0].transacao_id) await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2',[a.rows[0].transacao_id,req.usuario.id]);
+    await client.query('DELETE FROM animais_gado WHERE id=$1 AND usuario_id=$2',[req.params.id,req.usuario.id]);
+    await client.query('COMMIT');
+    res.json({ok:true});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
 });
 
 // POST /api/gado — registra movimento de rebanho

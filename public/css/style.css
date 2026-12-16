@@ -190,6 +190,7 @@ h2, h3 { letter-spacing: -.01em; }
 }
 .form-linha { flex-wrap: wrap; }
 .form-linha input, .form-linha select { flex: 1 1 160px; }
+.form-linha input[type="date"] { flex: 0 1 auto; min-width: 0; max-width: 170px; }
 .barra-acoes input[type="search"] { flex: 1 1 220px; }
 .tabela-card { overflow-x: auto; padding: 0; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
@@ -311,6 +312,8 @@ dialog { margin: auto; max-height: 90vh; overflow-y: auto; }
 .parcela-linha .tag-paga { color: var(--verde-escuro); font-weight: 600; font-size: 0.8rem; }
 .parcela-linha select { padding: 4px 6px; border-radius: 8px; border: 1px solid #d8e2d5; font-size: 0.8rem; }
 .parcela-linha .btn { padding: 4px 10px; font-size: 0.8rem; }
+.parcela-saldo { color: #a15a4a; font-weight: 700; font-size: .78rem; }
+.parcela-preview { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid #dce6dc; background: #f8faf7; line-height: 1.6; }
 #lista-contas-pagar .card { margin-bottom: 12px; }
 .card-resumo.azul .valor { color: var(--verde-escuro); }
 
@@ -420,6 +423,25 @@ input::placeholder, textarea::placeholder { color: #89988b; opacity: 1; }
 button, input, select, textarea { font: inherit; }
 .form-linha { display: flex; gap: 10px; align-items: center; }
 .form-linha button { flex: 0 0 auto; }
+
+@media (min-width: 601px) {
+  body[data-pagina="home"] .home-mobile-intro .home-boas-vindas { display: none !important; }
+  body[data-pagina="home"] .topo .home-boas-vindas-desktop { display: grid; grid-area: saudacao; }
+  body #app #pagina-relatorios .grafico-card,
+  #pagina-resultados .grafico-card {
+    display: flex;
+    height: 360px !important;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body #app #pagina-relatorios .grafico-card canvas,
+  #pagina-resultados .grafico-card canvas {
+    display: block;
+    width: 100% !important;
+    height: 280px !important;
+    max-height: 280px !important;
+  }
+}
 .tabela-card { border: 1px solid rgba(27,67,50,.08); }
 .tabela-card table { min-width: 680px; }
 @media (max-width: 600px) {
@@ -654,6 +676,11 @@ dialog h3 { border-bottom-color: #e8ede5; }
 }
 #lista-checklist .linha-item:hover { background: #f2f6ee; }
 #lista-checklist .linha-item .acoes-linha button { border: none; border-radius: 8px; padding: 7px 14px; font-size: .85rem; font-weight: 700; cursor: pointer; }
+#lista-checklist .linha-item .acoes-linha .btn.btn-primario { background: #276747; color: #fff; }
+#lista-checklist .linha-item .acoes-linha .btn-perigo { background: #b3261e; color: #fff; }
+#lista-categorias .acoes-linha .btn,
+#lista-categorias .acoes-linha button { min-height: 38px; padding: 7px 12px; border-radius: 8px; }
+#lista-categorias .acoes-linha .btn-perigo { background: #b3261e; color: #fff; }
 #lista-checklist p { color: #8a9a8d; font-size: .9rem; padding: 4px 2px; }
 
 /* ===================== LOCAIS DO REBANHO ===================== */
@@ -1269,7 +1296,8 @@ dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px;
     grid-template-areas:
       "top amount"
       "title amount"
-      "markers actions"
+      "markers markers"
+      "actions actions"
       "details details"
       "notes notes";
     align-items: center;
@@ -1625,6 +1653,19 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 .btn:disabled:hover { filter: none; box-shadow: none; }
 .btn:disabled:active { transform: none; }
 
+.tabela-card .acoes-linha .btn:not(.btn-perigo) {
+  background: #fff;
+  color: #24563a;
+  border: 1.5px solid #9db8a4;
+  font-weight: 700;
+}
+.tabela-card .acoes-linha .btn-perigo {
+  background: #b3261e;
+  color: #fff;
+  border: 0;
+  font-weight: 700;
+}
+
 /* Estados vazios e feedback com a mesma linguagem visual em toda a aplicação. */
 #lista-orcamentos > p,
 #lista-metas > p,
@@ -1693,6 +1734,19 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 .manutencao-item .info small { display: block; margin-top: 4px; color: #748077; line-height: 1.45; }
 .manutencao-concluida .info > strong { color: #627568; }
 .lista-vazia { padding: 15px 10px; color: #78857c; text-align: center; font-size: .86rem; }
+/* Botões de ação nos cartões de manutenção: sempre legíveis sobre o fundo claro. */
+.lista-manutencao .acoes-linha .btn:not(.btn-perigo):not(.btn-primario) {
+  background: #fff;
+  color: #24563a;
+  border: 1.5px solid #9db8a4;
+  font-weight: 700;
+}
+.lista-manutencao .acoes-linha .btn-perigo {
+  background: #b3261e;
+  color: #fff;
+  border: 0;
+  font-weight: 700;
+}
 @media (max-width: 760px) {
   .grade-manutencao { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1704,7 +1758,50 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
   .manutencao-item .acoes-linha { width: 100%; }
 }
 
+.contas-filtro-nota { color: #52665a; font-size: .84rem; margin-bottom: 4px; }
+#card-armazenamento .armaz-separacao { margin: 4px 0 10px; color: #6b7d6f; font-size: .82rem; line-height: 1.5; }
+
 /* Acabamento premium: superfícies limpas, realces discretos e movimento suave. */
+.grafico-vazio {
+  position: absolute;
+  inset: 58px 16px 16px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #dde6de;
+  border-radius: 10px;
+  color: #718077;
+  background: #fafbf8;
+  font-size: .88rem;
+}
+.grafico-vazio[hidden] { display: none; }
+#tabela-rel { width: 100%; table-layout: fixed; }
+#tabela-rel th, #tabela-rel td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabela-rel th:nth-child(1), #tabela-rel td:nth-child(1) { width: 18%; }
+#tabela-rel th:nth-child(2), #tabela-rel td:nth-child(2) { width: 31%; }
+#tabela-rel th:nth-child(3), #tabela-rel td:nth-child(3) { width: 19%; }
+#tabela-rel th:nth-child(4), #tabela-rel td:nth-child(4) { width: 14%; }
+#tabela-rel th:nth-child(5), #tabela-rel td:nth-child(5) { width: 18%; text-align: right; }
+#pagina-relatorios .grade-graficos { grid-template-columns: minmax(240px, .65fr) minmax(0, 1.35fr); }
+#pagina-relatorios .grade-graficos .tabela-card { min-width: 0; overflow: hidden; }
+#pagina-relatorios #tabela-rel { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+#pagina-relatorios .tabela-card > h3 { margin: 0; padding: 18px 18px 12px; }
+.estado-vazio {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 10px;
+  color: #334b3b;
+  text-align: center;
+}
+.estado-vazio > span { color: #55655b; font-size: .84rem; line-height: 1.4; }
+.estado-vazio-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+@media (max-width: 900px) {
+  #pagina-relatorios .grade-graficos { grid-template-columns: 1fr; }
+  #pagina-relatorios .grade-graficos .tabela-card { overflow-x: auto; }
+}
+.campo-com-label { display: inline-flex; flex-direction: column; gap: 5px; color: #52665a; font-size: .78rem; font-weight: 700; }
+.campo-com-label input { min-height: 42px; }
 .sidebar {
   background: linear-gradient(165deg, #173b2d, #102d22 74%, #0c251c);
   box-shadow: 8px 0 28px rgba(18, 45, 33, .12);
@@ -1802,4 +1899,43 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 @media (prefers-reduced-motion: reduce) {
   .pagina.ativo > *, .trans-wizard-categoria-form { animation: none !important; }
   .card, .btn, .trans-wizard-add-categoria { transition: none !important; }
+}
+
+/* ===================== LEITE ===================== */
+.grade-leite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.form-leite { display: flex; flex-direction: column; gap: 12px; }
+.form-leite .campo-duplo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.campo-dica { color: #68786d; font-size: .82rem; }
+.campo-dica.leite-total { font-size: .95rem; color: var(--verde-escuro); }
+.leite-calculo-preview { margin-top: -6px; padding: 9px 11px; border-left: 3px solid #36734a; border-radius: 6px; background: #edf5ee; color: #245c32; font-weight: 600; }
+.leite-sem-preco { margin: 12px 0; padding: 12px 14px; border: 1px solid #d5a344; border-radius: 9px; background: #fff7e6; color: #543c12; }
+.leite-sem-preco ul { margin: 8px 0; padding-left: 20px; }
+.leite-sem-preco li { margin: 4px 0; }
+.leite-editar-total { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #53665a; font-weight: 600; }
+.leite-editar-total input { width: 18px; height: 18px; }
+.leite-precos-lista, .leite-historico-lista { display: flex; flex-direction: column; }
+.leite-precos-lista .linha-item, .leite-historico-lista .linha-item { padding: 10px 4px; }
+.leite-historico-lista p { margin: 3px 0 0; color: #52665a; font-size: .84rem; overflow-wrap: anywhere; }
+.tabela-mini { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .84rem; }
+.tabela-mini th, .tabela-mini td { padding: 7px 9px; border-bottom: 1px solid #ecefe8; text-align: left; }
+.tabela-mini th { color: #52665a; font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; }
+.form-leite-preco { align-items: flex-end; }
+/* Leite simplificado: preço em destaque, dashboard e histórico */
+.leite-preco-card { display: flex; flex-direction: column; gap: 14px; }
+.leite-preco-destaque { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.leite-preco-grande { font-size: 2.2rem; font-weight: 800; color: #1f4d33; line-height: 1.1; }
+.leite-preco-card .rotulo { font-weight: 700; color: #52665a; }
+.leite-preco-card .detalhe { color: #55655b; font-size: .88rem; }
+.leite-periodo { justify-content: flex-end; margin-bottom: 10px; }
+.leite-periodo select { max-width: 240px; }
+.leite-grafico-wrap { position: relative; height: 240px; }
+.leite-precos-lista .linha-item .btn {
+  background: #fff !important; color: #24563a !important; border: 1.5px solid #9db8a4 !important; font-weight: 700 !important;
+}
+.leite-precos-lista .linha-item .btn-perigo {
+  background: #b3261e !important; color: #fff !important; border: 1.5px solid #8f1d17 !important; font-weight: 700 !important;
+}
+.leite-precos-lista .linha-item small strong { color: #1f6b3a; }
+@media (max-width: 860px) {
+  .grade-leite { grid-template-columns: minmax(0, 1fr); }
 }

@@ -167,10 +167,14 @@ body[data-pagina="home"] .home-avatar svg {
   stroke-width: 1.7;
 }
 body[data-pagina="home"] .home-avatar img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
 }
+body[data-pagina="home"] .home-avatar img[hidden] { display: none; }
+body[data-pagina="home"] .home-avatar.com-foto svg { display: none; }
 body[data-pagina="home"] .perfil-menu {
   position: absolute;
   z-index: 40;
@@ -362,6 +366,8 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   background: #d69a9b;
   transition: width .3s ease;
 }
+.home-proporcao.vazio .home-proporcao-receitas,
+.home-proporcao.vazio .home-proporcao-despesas { width: 0 !important; background: transparent; }
 
 .home-lembretes {
   display: grid;
@@ -534,6 +540,7 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   color: var(--home-stat-icon-color, #285b3c);
 }
 .home-cartao--gado { --home-stat-icon-bg: #fbf1dc; --home-stat-icon-color: #805a19; }
+.home-cartao--leite { --home-stat-icon-bg: #e8f1f6; --home-stat-icon-color: #2d5f7a; }
 .home-cartao--silagem { --home-stat-icon-bg: #e4efe6; --home-stat-icon-color: #285b3c; }
 .home-cartao--tarefas { --home-stat-icon-bg: #e3ecf1; --home-stat-icon-color: #31596a; }
 .home-cartao-icone svg {
@@ -668,6 +675,7 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   transition: transform .16s ease, box-shadow .16s ease;
 }
 body[data-pagina="home"] .home-fab { display: flex; }
+.home-fab-label { display: none; }
 .home-fab:hover { box-shadow: 0 8px 22px rgba(91, 67, 8, .26); transform: translateY(-2px); }
 .home-fab:active { transform: scale(.94); }
 .home-fab:focus-visible { outline: 3px solid #245d3c; outline-offset: 3px; }
