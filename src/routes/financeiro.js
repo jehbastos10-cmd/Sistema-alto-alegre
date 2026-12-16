@@ -509,14 +509,25 @@ router.get('/dashboard', async (req, res) => {
        WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pago' AND t.data BETWEEN $2 AND $3
        GROUP BY c.nome, c.cor ORDER BY total DESC`, [uid, de, ate]);
 
-    // Resumo do módulo Leite no período: litros vendidos e valor a receber (vendas pendentes).
+    // Resumo do Leite pelos lançamentos financeiros do período. Usa o primeiro
+    // preço cadastrado como estimativa se ainda não havia preço vigente na data.
     const leite = await pool.query(
       `SELECT
-         coalesce(sum(lv.litros),0)::float AS litros,
+         coalesce(sum(CASE WHEN lv.id IS NOT NULL AND NOT lv.litros_calculados THEN lv.litros
+                           ELSE round(t.valor / p.preco_litro,2) END),0)::float AS litros,
          coalesce(sum(CASE WHEN t.status='pendente' THEN t.valor ELSE 0 END),0)::float AS a_receber,
          coalesce(sum(CASE WHEN t.status='pago' THEN t.valor ELSE 0 END),0)::float AS recebido
-       FROM leite_vendas lv JOIN transacoes t ON t.id=lv.transacao_id
-       WHERE lv.usuario_id=$1 AND t.status<>'cancelado' AND lv.data_venda BETWEEN $2 AND $3`, [uid, de, ate]);
+       FROM transacoes t
+       JOIN categorias c ON c.id=t.categoria_id AND c.tipo='receita' AND lower(trim(c.nome))='leite'
+       LEFT JOIN leite_vendas lv ON lv.transacao_id=t.id AND lv.usuario_id=t.usuario_id
+       LEFT JOIN LATERAL (
+         SELECT preco_litro FROM leite_precos WHERE usuario_id=t.usuario_id
+         ORDER BY (vigencia<=t.data) DESC,
+           CASE WHEN vigencia<=t.data THEN vigencia END DESC,
+           CASE WHEN vigencia>t.data THEN vigencia END ASC
+         LIMIT 1
+       ) p ON true
+       WHERE t.usuario_id=$1 AND t.tipo='receita' AND t.status<>'cancelado' AND t.data BETWEEN $2 AND $3`, [uid, de, ate]);
 
     res.json({
       periodo: { ano, mes, de, ate },

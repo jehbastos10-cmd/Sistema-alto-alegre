@@ -242,16 +242,17 @@ body[data-pagina="home"] #home-atalhos { display: none; }
 }
 #pagina-home h3 { font-weight: 600; }
 
-.home-saldo-card {
+#pagina-home .home-saldo-card {
   display: grid;
   gap: var(--home-space-4);
   width: 100%;
   min-height: 0;
   padding: var(--home-space-4);
-  border: 1px solid var(--home-border);
+  border: 1px solid #d5e2d5;
+  border-left: 4px solid #3d8054;
   border-radius: var(--home-radius-card);
-  background: var(--home-card);
-  box-shadow: var(--home-shadow);
+  background: linear-gradient(120deg, #fff 0%, #f0f6ef 100%);
+  box-shadow: 0 6px 18px rgba(27, 67, 50, .09);
   color: var(--home-primary);
   cursor: pointer;
   font: inherit;
@@ -374,6 +375,9 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   gap: var(--home-space-2);
   min-width: 0;
   padding: var(--home-space-4);
+  border-color: #e6ddc4 !important;
+  background: linear-gradient(125deg, #fffdf7 0%, #f7f5eb 100%) !important;
+  box-shadow: 0 6px 18px rgba(93, 74, 29, .07) !important;
 }
 .home-lembretes-cabecalho {
   display: flex;
@@ -402,6 +406,7 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   font-weight: 600;
 }
 .home-lembretes-lista { display: grid; min-width: 0; }
+.home-lembretes-itens { gap: 7px; }
 .home-lembretes-lista[aria-busy="true"] { gap: var(--home-space-2); }
 .home-lembretes[aria-busy="true"] .home-lembretes-lista::before,
 .home-lembrete-skeleton {
@@ -424,12 +429,14 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   align-items: center;
   gap: var(--home-space-2);
   min-height: 60px;
-  padding: var(--home-space-2) 0;
-  border-bottom: 1px solid #edf1ed;
+  padding: 9px 10px;
+  border: 1px solid #e9e5d6;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #fff 0%, #faf9f2 100%);
   color: inherit;
   text-decoration: none;
 }
-.home-lembrete-item:last-child { border-bottom: 0; }
+.home-lembrete-item:last-child { border-bottom: 1px solid #e9e5d6; }
 .home-lembrete-icone {
   display: grid;
   width: 30px;
@@ -511,17 +518,18 @@ body[data-pagina="home"] #home-atalhos { display: none; }
   align-items: stretch;
   gap: 12px;
 }
-.home-cartao {
+#pagina-home .home-cartao {
   display: grid;
   min-width: 0;
   min-height: 96px;
   align-content: start;
   gap: 8px;
   padding: 16px;
-  border: 1px solid var(--home-border);
+  border: 1px solid #d8e3d8;
+  border-top: 3px solid #d6b45e;
   border-radius: var(--home-radius-card);
-  background: var(--home-card);
-  box-shadow: var(--home-shadow);
+  background: linear-gradient(145deg, #fff 0%, #f5f8f3 100%);
+  box-shadow: 0 5px 16px rgba(27, 67, 50, .075);
   color: inherit;
   text-decoration: none;
   transition: opacity .18s ease, transform .15s ease, box-shadow .18s ease;
@@ -543,6 +551,9 @@ body[data-pagina="home"] #home-atalhos { display: none; }
 .home-cartao--leite { --home-stat-icon-bg: #e8f1f6; --home-stat-icon-color: #2d5f7a; }
 .home-cartao--silagem { --home-stat-icon-bg: #e4efe6; --home-stat-icon-color: #285b3c; }
 .home-cartao--tarefas { --home-stat-icon-bg: #e3ecf1; --home-stat-icon-color: #31596a; }
+#pagina-home .home-cartao--leite { border-top-color: #72a3bb; }
+#pagina-home .home-cartao--silagem { border-top-color: #70a37d; }
+#pagina-home .home-cartao--tarefas { border-top-color: #7799a8; }
 .home-cartao-icone svg {
   width: 19px;
   height: 19px;

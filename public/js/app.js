@@ -516,7 +516,7 @@ async function carregarHome() {
     }),
     statCardHome({
       icone: 'leite', rotulo: 'Leite',
-      valor: Number(dash.leite?.litros || 0).toLocaleString('pt-BR'), unidade: 'L na semana',
+      valor: Number(dash.leite?.litros || 0).toLocaleString('pt-BR'), unidade: 'L no mês',
       detalhe: Number(dash.leite?.a_receber || 0) > 0 ? `${BRL(dash.leite.a_receber)} a receber` : 'Sem vendas a receber',
       pagina: 'leite', acao: false
     }),
