@@ -500,13 +500,15 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
       const legado=(await pool.query(`INSERT INTO transacoes(usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento)
         VALUES($1,'receita',$2,'Leite legado sem preço',100,'1900-01-02','pago','dinheiro') RETURNING id`,[owner.id,milkCat])).rows[0];
       ids.push(legado.id);
-      const antesPreco=(await leche(`?de=${hoje}&ate=${hoje}`)).data;
-      assert.ok(antesPreco.sem_preco.some(item=>item.transacao_id===legado.id));
+      const antesPreco=(await leche(`?de=1900-01-02&ate=1900-01-02`)).data;
+      const legadoEstimado=antesPreco.lancamentos.find(item=>item.transacao_id===legado.id);
+      assert.equal(legadoEstimado.litros,25);
+      assert.equal(legadoEstimado.preco_estimado,true);
       const precoAntigo=await leche('/precos','POST',{preco_litro:4,vigencia:'1900-01-01'});
       assert.equal(precoAntigo.status,201);precos.push(precoAntigo.data.id);
-      const legadoIncluido=(await leche(`?de=${hoje}&ate=${hoje}`)).data.vendas.find(item=>item.transacao_id===legado.id);
+      const legadoIncluido=(await leche(`?de=1900-01-02&ate=1900-01-02`)).data.lancamentos.find(item=>item.transacao_id===legado.id);
       assert.equal(legadoIncluido.litros,25);
-      assert.equal(legadoIncluido.litros_calculados,true);
+      assert.equal(legadoIncluido.preco_estimado,false);
 
       const qs=new URLSearchParams({ano:String(ano),mes:String(mes)});
       const [dashAntes,relAntes,resAntes]=await Promise.all([

@@ -330,7 +330,10 @@
     top: 0 !important;
     z-index: 40;
     display: grid !important;
-    grid-template-columns: 44px minmax(0, 1fr) 132px !important;
+    width: calc(100% + 20px);
+    max-width: none;
+    margin-inline: -10px;
+    grid-template-columns: 44px minmax(0, 1fr) minmax(132px, 144px) !important;
     grid-template-areas: "menu titulo periodo" !important;
     align-items: center;
     min-height: 56px;

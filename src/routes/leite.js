@@ -13,15 +13,20 @@ router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(4
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const round = n => Math.round((Number(n) || 0) * 100) / 100;
 
-// Lançamentos categoria Leite (receita) com preço vigente na data e litros calculados = valor ÷ preço.
+// Receitas da categoria Leite. Antes da primeira vigência, usa-se o primeiro
+// preço cadastrado como estimativa para não deixar o histórico sem cálculo.
 async function lancamentosLeite(uid) {
   const { rows } = await pool.query(`
     SELECT t.id AS transacao_id, t.data, t.valor::float AS valor, t.descricao, t.status, t.forma_pagamento,
-           p.preco_litro::float AS preco_litro, round(t.valor / p.preco_litro, 2)::float AS litros
+           p.preco_litro::float AS preco_litro, p.vigencia AS preco_vigencia,
+           (p.vigencia > t.data) AS preco_estimado,
+           round(t.valor / p.preco_litro, 2)::float AS litros
     FROM transacoes t
     JOIN categorias c ON c.id = t.categoria_id AND c.tipo='receita' AND lower(trim(c.nome))='leite'
-    LEFT JOIN LATERAL (SELECT preco_litro FROM leite_precos WHERE usuario_id=t.usuario_id AND vigencia<=t.data
-                       ORDER BY vigencia DESC LIMIT 1) p ON true
+    LEFT JOIN LATERAL (SELECT preco_litro, vigencia FROM leite_precos WHERE usuario_id=t.usuario_id
+                       ORDER BY (vigencia<=t.data) DESC,
+                         CASE WHEN vigencia<=t.data THEN vigencia END DESC,
+                         CASE WHEN vigencia>t.data THEN vigencia END ASC LIMIT 1) p ON true
     WHERE t.usuario_id=$1 AND t.tipo='receita' AND t.status<>'cancelado'
     ORDER BY t.data DESC, t.id DESC`, [uid]);
   return rows;
@@ -64,7 +69,8 @@ router.get('/', async (req, res) => {
       valor: round(noPeriodo.reduce((s, x) => s + Number(x.valor), 0)),
       litros: round(noPeriodo.reduce((s, x) => s + Number(x.litros || 0), 0)),
       lancamentos: noPeriodo.length,
-      sem_preco: noPeriodo.filter(x => x.preco_litro == null).length
+      sem_preco: noPeriodo.filter(x => x.preco_litro == null).length,
+      preco_estimado: noPeriodo.filter(x => x.preco_estimado).length
     },
     diario: [...diasMap.values()].sort((a, b) => a.data.localeCompare(b.data)),
     lancamentos,
@@ -77,10 +83,13 @@ router.get('/preview', async (req, res) => {
   const data = String(req.query.data || '');
   const valor = Number(req.query.valor);
   if (!v.date(data) || !v.money(valor) || valor <= 0) return res.status(400).json({ erro: 'Informe data e valor válidos.' });
-  const { rows } = await pool.query('SELECT preco_litro FROM leite_precos WHERE usuario_id=$1 AND vigencia<=$2 ORDER BY vigencia DESC LIMIT 1', [req.usuario.id, data]);
+  const { rows } = await pool.query(`SELECT preco_litro, vigencia FROM leite_precos WHERE usuario_id=$1
+    ORDER BY (vigencia<=$2) DESC,
+      CASE WHEN vigencia<=$2 THEN vigencia END DESC,
+      CASE WHEN vigencia>$2 THEN vigencia END ASC LIMIT 1`, [req.usuario.id, data]);
   if (!rows[0]) return res.json({ vigente: false });
   const preco = Number(rows[0].preco_litro);
-  res.json({ vigente: true, preco_litro: preco, litros: round(valor / preco) });
+  res.json({ vigente: true, estimado: String(rows[0].vigencia).slice(0, 10) > data, vigencia: rows[0].vigencia, preco_litro: preco, litros: round(valor / preco) });
 });
 
 router.post('/precos', async (req, res) => {

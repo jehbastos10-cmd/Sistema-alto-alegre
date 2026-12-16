@@ -1000,7 +1000,7 @@ function renderizarPassoTransacao() {
       }).catch(err => { campo.innerHTML = `<span>${esc(err.message)}</span>`; });
       return;
     }
-    const precoLeite = ehLeite ? (transWizard.precosLeite || []).filter(p => String(p.vigencia).slice(0,10) <= transWizard.data).sort((a,b) => String(b.vigencia).localeCompare(String(a.vigencia)))[0] : null;
+    const precoLeite = ehLeite ? precoLeiteNaData(transWizard.precosLeite || [], transWizard.data) : null;
     const litrosLeite = precoLeite ? valorBR(transWizard.valor) / Number(precoLeite.preco_litro) : null;
     if (ehLeite && !precoLeite) $('#trans-wizard-continuar').disabled = true;
     $('#trans-wizard-titulo').textContent = 'Tudo certo para salvar?';
@@ -1009,7 +1009,7 @@ function renderizarPassoTransacao() {
       <span>${transWizard.tipo === 'receita' ? '📈 Entrada' : '📉 Saída'} · ${esc(fmtData(transWizard.data))}</span>
       <strong>${esc(transWizard.descricao)}</strong>
       <b>${esc(BRL(valorBR(transWizard.valor)))}</b>
-      ${ehLeite ? (precoLeite ? `<small>Leite: valor ${esc(BRL(valorBR(transWizard.valor)))} · preço usado ${esc(BRL(precoLeite.preco_litro))}/L · ${esc(BRL(valorBR(transWizard.valor)))} ÷ ${esc(BRL(precoLeite.preco_litro))} = ${Number(litrosLeite).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor</small>` : '<small>Sem preço vigente nessa data. Cadastre o preço na tela Leite antes de salvar.</small>') : ''}
+      ${ehLeite ? (precoLeite ? `<small>Leite: valor ${esc(BRL(valorBR(transWizard.valor)))} · preço usado ${esc(BRL(precoLeite.preco_litro))}/L · ${esc(BRL(valorBR(transWizard.valor)))} ÷ ${esc(BRL(precoLeite.preco_litro))} = ${Number(litrosLeite).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor${precoLeite.estimado ? ' · estimativa pelo primeiro preço cadastrado' : ''}</small>` : '<small>Cadastre um preço na tela Leite antes de salvar.</small>') : ''}
       <small>${esc(nomeCategoria)} · ${transWizard.status === 'pago' ? 'Pago' : transWizard.status === 'pendente' ? 'Pendente' : 'Cancelado'}</small>
       ${transWizard.vencimento ? `<small>Vencimento: ${esc(fmtData(transWizard.vencimento))}</small>` : ''}
       ${nomeProjeto ? `<small>Projeto: ${esc(nomeProjeto)}</small>` : ''}
@@ -1321,6 +1321,13 @@ window.irPagina = p => { paginaTrans = p; carregarTransacoes(); };
 
 let edicaoLeitePreviewRequest = 0;
 let edicaoLeitePodeSalvar = true;
+function precoLeiteNaData(precos, data) {
+  const ordenados = [...precos].sort((a, b) => String(a.vigencia).slice(0, 10).localeCompare(String(b.vigencia).slice(0, 10)));
+  const dataFormatada = String(data).slice(0, 10);
+  const anteriores = ordenados.filter(p => String(p.vigencia).slice(0, 10) <= dataFormatada);
+  const preco = anteriores.length ? anteriores[anteriores.length - 1] : ordenados[0];
+  return preco ? { ...preco, estimado: !anteriores.length } : null;
+}
 async function atualizarPreviewEdicaoLeite() {
   const preview = $('#edit-trans-leite-preview');
   const submit = $('#form-editar-transacao button[type="submit"]');
@@ -1344,7 +1351,7 @@ async function atualizarPreviewEdicaoLeite() {
     if (requestId !== edicaoLeitePreviewRequest) return;
     leiteCache = leite;
     const data = $('#edit-trans-data').value;
-    const vigente = leite.precos.filter(p => String(p.vigencia).slice(0,10) <= data).sort((a,b) => String(b.vigencia).localeCompare(String(a.vigencia)))[0];
+    const vigente = precoLeiteNaData(leite.precos, data);
     if (!vigente) {
       preview.textContent = 'Sem preço vigente nessa data. Cadastre o preço histórico na tela Leite antes de salvar.';
       return;
@@ -1358,7 +1365,7 @@ async function atualizarPreviewEdicaoLeite() {
       ? `${Number(venda.litros).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L medidos; quantidade preservada`
       : `${(valor / preco).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor`;
     const calculo = venda && !venda.litros_calculados ? litros : `${BRL(valor)} ÷ ${BRL(preco)} = ${litros}`;
-    preview.textContent = `Valor ${BRL(valor)} · preço vigente ${BRL(preco)}/L · ${calculo}.`;
+    preview.textContent = `Valor ${BRL(valor)} · preço ${vigente.estimado ? 'estimado pelo primeiro cadastrado' : 'vigente'} ${BRL(preco)}/L · ${calculo}.`;
     edicaoLeitePodeSalvar = true;
     submit.disabled = false;
   } catch (error) {
@@ -2298,7 +2305,7 @@ async function carregarLeite() {
   const r = d.resumo;
   $('#leite-resumo').innerHTML = `
     <div class="card card-resumo azul"><div class="rotulo">💵 Valor recebido no período</div><div class="valor">${BRL(r.valor)}</div><div class="detalhe">${r.lancamentos} lançamento(s)</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">🥛 Litros calculados</div><div class="valor">${Number(r.litros).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</div><div class="detalhe">valor ÷ preço vigente na data${r.sem_preco ? ` · ${r.sem_preco} sem preço` : ''}</div></div>`;
+    <div class="card card-resumo dourado"><div class="rotulo">🥛 Litros calculados</div><div class="valor">${Number(r.litros).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</div><div class="detalhe">valor ÷ preço${r.preco_estimado ? ` · ${r.preco_estimado} estimativa(s) usando o primeiro preço cadastrado` : ' cadastrado para a data'}${r.sem_preco ? ` · ${r.sem_preco} sem preço cadastrado` : ''}</div></div>`;
 
   // Gráfico por dia
   const ctx = $('#leite-grafico');
@@ -2332,19 +2339,19 @@ async function carregarLeite() {
     });
   }
 
-  // Aviso de lançamentos sem preço na data (nada é inventado)
+  // Aviso apenas quando não existe nenhum preço cadastrado para calcular.
   const semPreco = d.sem_preco || [];
   const aviso = $('#leite-sem-preco');
   aviso.hidden = !semPreco.length;
   aviso.innerHTML = semPreco.length
-    ? `<strong>${semPreco.length} lançamento(s) de Leite sem preço vigente na data — litros não calculados:</strong><ul>${semPreco.map(t => `<li>${fmtData(t.data)} · ${esc(t.descricao)} · ${BRL(t.valor)}</li>`).join('')}</ul><span>Cadastre o preço histórico na data do lançamento para incluir os litros.</span>`
+    ? `<strong>${semPreco.length} lançamento(s) de Leite sem preço cadastrado — litros não calculados:</strong><ul>${semPreco.map(t => `<li>${fmtData(t.data)} · ${esc(t.descricao)} · ${BRL(t.valor)}</li>`).join('')}</ul><span>Cadastre um preço para calcular os litros.</span>`
     : '';
 
   // Histórico de lançamentos — atualiza dashboard e histórico na hora após criar/editar/excluir
   const tbody = $('#tabela-leite tbody');
   tbody.innerHTML = d.lancamentos.length ? d.lancamentos.map(t => `
     <tr><td>${fmtData(t.data)}</td><td class="valor-rec">${BRL(t.valor)}</td>
-    <td>${t.preco_litro == null ? '—' : BRL(t.preco_litro)}</td>
+    <td>${t.preco_litro == null ? '—' : BRL(t.preco_litro)}${t.preco_estimado ? ' <span class="tag" title="Não há preço cadastrado para essa data; foi usado o primeiro preço disponível.">estimado</span>' : ''}</td>
     <td><strong>${t.litros == null ? '—' : Number(t.litros).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' L'}</strong>${t.preco_litro == null ? ' <span class="tag cancelado">sem preço</span>' : ''}</td>
     <td><div class="acoes-linha">
       <button class="btn" data-acao="editarTransacaoLeite" data-id="${t.transacao_id}">Editar</button>

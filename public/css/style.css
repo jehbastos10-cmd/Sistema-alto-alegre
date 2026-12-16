@@ -16,6 +16,21 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 16px; }
+/* SVG sprites must stay out of document flow. Give every UI icon explicit
+   dimensions and line styling so browser defaults cannot render huge black fills. */
+.icone-sprite { display: none; }
+.icone-ui {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
 body {
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   background:
