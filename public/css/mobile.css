@@ -1409,3 +1409,59 @@
   .mobile-nav-menu #mobile-nav-page { color: #fff; }
   .home-atalhos-campo button { border-color: var(--mobile-line); border-radius: 13px; box-shadow: 0 1px 4px rgba(25,54,36,.04); }
 }
+
+/* Hierarquia compacta: resultado primeiro, contexto depois. */
+@media (max-width: 600px) {
+  #pagina-home.ativo { display: flex !important; flex-direction: column; gap: 13px !important; }
+  #pagina-home .home-atalhos-campo { order: 1; margin: 0; }
+  #pagina-home .home-saldo-card { order: 2; display: grid; gap: 11px !important; padding: 15px !important; border: 0 !important; border-radius: 19px !important; background: linear-gradient(145deg,#174531,#245b40) !important; color: #fff; box-shadow: 0 8px 22px rgba(22,66,46,.18) !important; }
+  #pagina-home .home-saldo-card .home-financeiro-topo,
+  #pagina-home .home-saldo-card .home-saldo-detalhes,
+  #pagina-home .home-saldo-card .home-proporcao { display: none !important; }
+  #pagina-home .home-resumo-metrica-linha { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 0; border: 0; }
+  #pagina-home .home-resumo-metrica-linha > span { min-height: 54px; padding: 9px 10px; border: 1px solid rgba(255,255,255,.13); border-radius: 13px; background: rgba(255,255,255,.09); }
+  #pagina-home .home-resumo-metrica-linha > .home-mes-lucro { grid-column: 1 / -1; grid-row: 1; min-height: 90px; align-content: center; padding: 11px 12px; border: 0; background: rgba(255,255,255,.12); }
+  #pagina-home .home-resumo-metrica-linha > .home-mes-lucro small { color: #d7e9dc; font-size: .74rem; }
+  #pagina-home .home-resumo-metrica-linha > .home-mes-lucro strong { color: #c5f0d0; font-size: 2rem; font-weight: 760; letter-spacing: -.045em; line-height: 1.1; }
+  #pagina-home .home-resumo-metrica-linha > .home-mes-lucro strong.negativo { color: #ffd1c9; }
+  #pagina-home .home-resumo-metrica-linha > span:not(.home-mes-lucro) { grid-row: 2; }
+  #pagina-home .home-resumo-metrica-linha > span:not(.home-mes-lucro) small { color: #d2e3d7; font-size: .68rem; }
+  #pagina-home .home-resumo-metrica-linha > span:nth-child(1):not(.home-mes-lucro) strong { color: #c5f0d0; font-size: .88rem; }
+  #pagina-home .home-resumo-metrica-linha > span:nth-child(2):not(.home-mes-lucro) strong { color: #ffd1c9; font-size: .88rem; }
+  #pagina-home .home-operacional-resumo { margin: 0; color: #d7e7db; font-size: .68rem; line-height: 1.35; }
+  #pagina-home .home-cartoes { order: 3; grid-template-columns: repeat(2,minmax(0,1fr)) !important; grid-auto-rows: minmax(94px,1fr); gap: 9px !important; }
+  #pagina-home .home-cartao,
+  #pagina-home .home-cartao--leite,
+  #pagina-home .home-cartao--tarefas { grid-column: auto !important; min-height: 94px !important; height: 100%; padding: 11px !important; border-radius: 16px !important; }
+  #pagina-home .home-cartao--leite { display: flex !important; flex-direction: column; align-items: flex-start !important; justify-content: space-between; }
+  #pagina-home .home-cartao--leite .home-cartao-topo { display: flex; width: 100%; align-items: center; justify-content: space-between; }
+  #pagina-home .home-cartao--leite .home-cartao-conteudo { display: grid; width: 100%; gap: 3px; }
+  #pagina-home .home-cartao-valor strong { font-size: .94rem; }
+  #pagina-home .home-caixas { order: 5; }
+  #pagina-home .home-sem-caixa-aviso { order: 4; }
+  #pagina-home .home-lembretes { order: 6; }
+  #pagina-home .home-ultimos { order: 7; }
+
+  #pagina-dashboard #cards-resumo { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  #pagina-dashboard #cards-resumo::before,
+  #pagina-dashboard #cards-resumo::after { grid-column: 1 / -1; align-self: end; color: #52645a; font-size: .7rem; font-weight: 750; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
+  #pagina-dashboard #cards-resumo::before { content: 'Financeiro do período'; order: 0; padding: 2px 2px 1px; }
+  #pagina-dashboard #cards-resumo .kpi-receitas { order: 1; }
+  #pagina-dashboard #cards-resumo .kpi-despesas { order: 2; }
+  #pagina-dashboard #cards-resumo .kpi-saldo { order: 3; grid-column: 1 / -1; min-height: 84px; border-color: #cbded0 !important; background: linear-gradient(135deg,#eaf3ec,#f7faf7); }
+  #pagina-dashboard #cards-resumo .kpi-saldo .valor { color: #174b32; font-size: 1.5rem; font-weight: 780; }
+  #pagina-dashboard #cards-resumo::after { content: 'Operação'; order: 4; padding: 7px 2px 1px; }
+  #pagina-dashboard #cards-resumo .kpi-pendentes { order: 5; }
+  #pagina-dashboard #cards-resumo .kpi-rebanho { order: 6; }
+  #pagina-dashboard #cards-resumo .kpi-leite { order: 7; grid-column: 1 / -1; min-height: 72px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+  #pagina-dashboard #cards-resumo .kpi-leite .kpi-topo { flex: 1 1 auto; min-width: 0; }
+  #pagina-dashboard #cards-resumo .kpi-leite .valor { flex: 0 0 auto; font-size: 1.2rem; }
+  #pagina-dashboard #cards-resumo .kpi-leite .detalhe { flex-basis: 100%; margin-left: auto; text-align: right; }
+  #pagina-dashboard .dashboard-caixas { order: 2; }
+  #pagina-dashboard .grade-graficos { order: 3; }
+  #pagina-dashboard .dashboard-previsao { order: 4; }
+  #pagina-dashboard #card-pendentes { order: 5; }
+  .mobile-nav-novo { min-height: 50px !important; border: 0 !important; border-radius: 14px !important; background: var(--mobile-accent) !important; color: #173c2b !important; box-shadow: 0 3px 9px rgba(8,28,17,.2); transform: translateY(-3px); }
+  .mobile-nav-novo span { color: #173c2b !important; font-weight: 750 !important; }
+  .mobile-nav-novo svg { color: #173c2b !important; }
+}

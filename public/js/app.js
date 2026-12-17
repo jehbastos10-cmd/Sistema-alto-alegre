@@ -517,6 +517,7 @@ async function carregarHome() {
   $('#home-mes-entradas').textContent = BRL(r.receitas ?? 0);
   $('#home-mes-despesas').textContent = BRL(r.despesas ?? 0);
   $('#home-mes-lucro').textContent = BRL(r.saldo ?? ((Number(r.receitas) || 0) - (Number(r.despesas) || 0)));
+  $('#home-mes-lucro').classList.toggle('negativo', Number(r.saldo ?? ((Number(r.receitas) || 0) - (Number(r.despesas) || 0))) < 0);
   // Parte 18 — saldos dos dois caixas na Home (com fallback silencioso).
   api('/caixas/saldos').then(cx => {
     if (requestId !== homeRequest) return;
