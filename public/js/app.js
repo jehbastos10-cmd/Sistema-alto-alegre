@@ -270,6 +270,8 @@ async function criarFotoPerfil(arquivo) {
 
 /* ---------- Navegação ---------- */
 const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento da Fazenda', gado: 'Gado & Rebanho', leite: 'Leite', silagem: 'Controle de Silagem', equipamentos: 'Manutenção', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
+const PAGINAS_VALIDAS = new Set(Object.keys(TITULOS));
+let navegacaoPorHistorico = false;
 function sincronizarNavegacaoMobile(pag) {
   const atalhos = ['home', 'transacoes', 'relatorios'];
   $$('#mobile-nav [data-pagina]').forEach(botao => {
@@ -283,10 +285,13 @@ function sincronizarNavegacaoMobile(pag) {
   menu.classList.toggle('ativo', menuAtivo);
   if (menuAtivo) menu.setAttribute('aria-current', 'page');
   else menu.removeAttribute('aria-current');
+  menu.dataset.pageLabel = menuAtivo ? (TITULOS[pag] || pag) : '';
   const paginaAtual = $('#mobile-nav-page');
   paginaAtual.textContent = menuAtivo ? (TITULOS[pag] || pag) : '';
-  paginaAtual.hidden = !menuAtivo;
-  menu.setAttribute('aria-label', menuAtivo ? `Menu — página atual: ${TITULOS[pag]}` : 'Abrir menu');
+  paginaAtual.hidden = true;
+  const rotuloMenu = menu.querySelector('span');
+  if (rotuloMenu) rotuloMenu.textContent = menuAtivo ? (TITULOS[pag] || pag) : 'Menu';
+  menu.setAttribute('aria-label', menuAtivo ? `Menu: ${TITULOS[pag]}` : 'Abrir menu');
 }
 $('#mobile-nav-novo')?.addEventListener('click', () => iniciarWizardTransacao());
 function definirMenuMobileAberto(aberto, restaurarFoco = true) {
@@ -305,6 +310,7 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   a.classList.add('ativo');
   $$('.pagina').forEach(p => p.classList.remove('ativo'));
   const pag = a.dataset.pagina;
+  if (!navegacaoPorHistorico && PAGINAS_VALIDAS.has(pag) && location.hash !== `#${pag}`) history.pushState({ pagina: pag }, '', `#${pag}`);
   document.body.dataset.pagina = pag;
   if (pag !== 'leite') {
     const formLeite = $('#form-leite-preco');
@@ -329,6 +335,14 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
     requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
   }
 }));
+window.addEventListener('popstate', () => {
+  const pagina = location.hash.slice(1);
+  const link = PAGINAS_VALIDAS.has(pagina) ? $(`.sidebar nav a[data-pagina="${pagina}"]`) : $('.sidebar nav a[data-pagina="home"]');
+  if (!link) return;
+  navegacaoPorHistorico = true;
+  link.click();
+  navegacaoPorHistorico = false;
+});
 $$('#mobile-nav [data-pagina]').forEach(botao => botao.addEventListener('click', () => {
   $(`.sidebar nav a[data-pagina="${botao.dataset.pagina}"]`)?.click();
 }));
@@ -564,15 +578,21 @@ async function carregarHome() {
   ].join('');
   $('#home-cartoes').removeAttribute('aria-busy');
   try {
-    const recentes = await api('/transacoes?porPagina=4');
+    const mesAtual = Number(mes) || null;
+    const anoAtual = Number(ano) || new Date().getFullYear();
+    const mesInicial = mesAtual || 1;
+    const mesFinal = mesAtual || 12;
+    const paramsRecentes = new URLSearchParams({ porPagina: '4', de: `${anoAtual}-${String(mesInicial).padStart(2, '0')}-01`, ate: `${anoAtual}-${String(mesFinal).padStart(2, '0')}-${String(new Date(anoAtual, mesFinal, 0).getDate()).padStart(2, '0')}` });
+    const recentes = await api('/transacoes?' + paramsRecentes);
     if (requestId !== homeRequest) return;
     const lista = recentes.transacoes || [];
-    $('#home-ultimos').hidden = !lista.length;
+    $('#home-ultimos').hidden = false;
+    $('#home-ultimos-periodo').textContent = mesAtual ? `${MESES[mesAtual - 1]} ${anoAtual}` : `Lançamentos de ${anoAtual}`;
     $('#home-ultimos-lista').innerHTML = lista.map(t => `
       <div class="home-ultimo-item">
         <span><strong>${esc(t.descricao || 'Lançamento')}</strong><small>${fmtData(t.data)} · ${esc(t.categoria_nome || 'Sem categoria')}</small></span>
         <strong class="${t.tipo === 'receita' ? 'valor-rec' : 'valor-des'}">${t.tipo === 'receita' ? '+' : '−'} ${BRL(t.valor)}</strong>
-      </div>`).join('');
+      </div>`).join('') || '<p class="home-ultimos-vazio">Nenhum lançamento neste período.</p>';
   } catch {
     $('#home-ultimos').hidden = true;
   }
@@ -711,7 +731,7 @@ async function carregarDashboard() {
     if (cardRebanho && requestId === dashboardRequest) cardRebanho.textContent = g.rebanho.cabecas < 0 ? 'Pendente' : `${g.rebanho.cabecas} cabeças`;
   }).catch(() => {});
   const r = d.resumo;
-  const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
+  const pct = v => v == null ? 'Sem comparação' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
   window._dashAtualizado = new Date();
   $('#dash-atualizado').textContent = `Atualizado às ${window._dashAtualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   api('/backup-status').then(b => {
@@ -804,7 +824,7 @@ async function carregarDashboard() {
     if (!serie.some(s => s.mes === chave)) serie.push({ mes: chave, tipo: 'receita', total: 0 });
   }
   grafLinha(serie);
-  grafCategorias(d.despesasPorCategoria);
+  grafCategorias(Number(d.resumo?.despesas) > 0 ? d.despesasPorCategoria : []);
   grafSaldo(serie);
 }
 
@@ -946,7 +966,7 @@ const opcoesDashboardGrafico = () => ({
     x: {
       grid: { display: false },
       border: { display: false },
-      ticks: { autoSkip: false, maxTicksLimit: 12, minRotation: 0, maxRotation: window.innerWidth < 430 ? 60 : 0, padding: 10, color: '#78867d', font: { size: 10 } }
+      ticks: { autoSkip: true, maxTicksLimit: window.innerWidth < 430 ? 5 : 12, minRotation: 0, maxRotation: 0, padding: 6, color: '#78867d', font: { size: 10 } }
     },
     y: {
       border: { display: false, dash: [3, 4] },
@@ -1014,6 +1034,12 @@ function grafCategorias(cats) {
   const vazio = !cats.length || cats.every(c => Number(c.total) === 0);
   setGraficoVazio('graf-categorias', vazio);
   graficos.cat?.destroy();
+  if (vazio) {
+    const aviso = $('#graf-categorias').parentElement.querySelector('.grafico-vazio');
+    if (aviso) aviso.textContent = 'Sem despesas neste período';
+    graficos.cat = null;
+    return;
+  }
   graficos.cat = new Chart($('#graf-categorias'), {
     type: 'doughnut',
     data: { labels: cats.map(c => c.nome), datasets: [{ data: cats.map(c => c.total), backgroundColor: cats.map(c => c.cor || '#888'), borderWidth: 3, borderColor: '#fffefa', borderRadius: 4, spacing: 2 }] },
@@ -1274,9 +1300,22 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
 });
 // Em telas touch, o teclado virtual pode consumir o primeiro toque como blur.
 // Submeter explicitamente no clique mantém o mesmo fluxo e validações do formulário.
+let wizardTouchSubmitAt = 0;
+function submeterWizardNoToque(event) {
+  if (event.currentTarget.disabled || performance.now() - wizardTouchSubmitAt < 500) return;
+  if (event.cancelable) event.preventDefault();
+  wizardTouchSubmitAt = performance.now();
+  $('#form-trans-wizard').requestSubmit(event.currentTarget);
+}
+$('#trans-wizard-continuar').addEventListener('touchstart', submeterWizardNoToque, { capture: true, passive: false });
+$('#trans-wizard-continuar').addEventListener('pointerdown', event => {
+  if (!['touch', 'pen'].includes(event.pointerType) || event.currentTarget.disabled) return;
+  submeterWizardNoToque(event);
+}, { capture: true });
 $('#trans-wizard-continuar').addEventListener('click', event => {
   if (event.detail === 0) return;
   event.preventDefault();
+  if (performance.now() - wizardTouchSubmitAt < 500) return;
   $('#form-trans-wizard').requestSubmit(event.currentTarget);
 }, { capture: true });
 $('#trans-wizard-voltar').addEventListener('click', () => {
@@ -3375,17 +3414,16 @@ async function carregarResultados() {
         const mm = Number(k.slice(5)) - 1;
         const nome = MESES[mm].slice(0, 3);
         // destaca o mês filtrado e marca dezembro com o ano para não se perder na virada
-        const marca = mes && Number(mes) === mm + 1 ? ' ●' : '';
-        return `${nome}${mm === 0 || mm === 11 || (mes && Number(mes) === mm + 1) ? '/' + k.slice(2, 4) : ''}${marca}`;
-      }), ''],
+        return `${nome}${mm === 0 || mm === 11 || (mes && Number(mes) === mm + 1) ? '/' + k.slice(2, 4) : ''}`;
+      })],
       datasets: [{
-        label: 'Saldo mensal', data: [...saldoSerie, null],
+        label: 'Saldo mensal', data: saldoSerie,
         backgroundColor: saldoSerie.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6, maxBarThickness: 18
       }]
     },
     options: {
       ...opcoesGrafico(),
-      layout: { padding: { left: 8, right: 40, top: 18 } },
+      layout: { padding: { left: 8, right: window.innerWidth < 480 ? 28 : 40, top: 18 } },
       scales: {
         ...opcoesGrafico().scales,
         x: {
@@ -3395,8 +3433,9 @@ async function carregarResultados() {
             autoSkip: false,
             maxRotation: 0,
             minRotation: 0,
-            padding: 5,
-            font: { size: 10 },
+            padding: window.innerWidth < 480 ? 2 : 5,
+            align: window.innerWidth < 480 ? 'inner' : 'center',
+            font: { size: window.innerWidth < 480 ? 9 : 10 },
             callback(value, index) {
               const mostrar = index === 0 || index === 12 || index === 23 ||
                 index === indiceMesSelecionado || index % intervaloEixo === 0;
@@ -3444,7 +3483,14 @@ async function iniciarApp() {
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);
   initPeriodo();
-  const pag = paginaAtiva();
+  const paginaHash = location.hash.slice(1);
+  const pag = PAGINAS_VALIDAS.has(paginaHash) ? paginaHash : paginaAtiva();
+  if (pag !== paginaAtiva()) {
+    $$('.sidebar nav a').forEach(a => a.classList.toggle('ativo', a.dataset.pagina === pag));
+    $$('.pagina').forEach(p => p.classList.toggle('ativo', p.id === `pagina-${pag}`));
+    document.body.dataset.pagina = pag;
+    sincronizarNavegacaoMobile(pag);
+  }
   $('#titulo-pagina').textContent = pag === 'home' ? 'Fazenda Alto Alegre' : TITULOS[pag];
   $('#titulo-pagina').dataset.icone = { home: '🏡', dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', equipamentos: '🛠️', checklist: '✅', contas: '📅', resultados: '🏆' }[pag] || '';
   await preencherCategorias();

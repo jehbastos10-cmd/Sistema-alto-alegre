@@ -865,6 +865,19 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  #mobile-nav-menu.ativo > span { display: none !important; }
+  #mobile-nav-menu.ativo #mobile-nav-page {
+    display: block !important;
+    max-width: 100%;
+    max-height: 3.2em;
+    overflow: visible;
+    font-size: .52rem !important;
+    line-height: 1.05;
+    text-align: center;
+    text-overflow: clip;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
   .caixa-resultado-bloco,
   .home-caixa-card,
   .kpi-card,
@@ -1050,7 +1063,7 @@
   #pagina-home .home-ultimo-item small { color: #6a756b; font-size: .65rem; }
   #pagina-home .home-ultimo-item > strong { flex: 0 0 auto; font-size: .76rem; }
 
-  #pagina-dashboard { display: flex !important; flex-direction: column; gap: 12px !important; padding-bottom: 12px !important; }
+  #pagina-dashboard.ativo { display: flex !important; flex-direction: column; gap: 12px !important; padding-bottom: 12px !important; }
   #pagina-dashboard #cards-resumo { order: 1; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px; }
   #pagina-dashboard .dashboard-caixas { order: 2; display: flex; flex-direction: column; gap: 10px; padding: 13px; border-radius: 16px; box-shadow: 0 3px 12px rgba(27,67,50,.07); }
   #pagina-dashboard .dashboard-caixas > .dashboard-chart-heading { order: 0; margin: 0; }
@@ -1088,4 +1101,240 @@
   #pagina-dashboard .kpi-card { min-height: 0; padding: 11px; border-radius: 14px; }
   #pagina-dashboard #card-pendentes { order: 5; }
   .home-saldo-card, .home-caixa-card, .dashboard-caixas, .grafico-card, .dashboard-previsao, .home-ultimos { scroll-margin-bottom: 120px; }
+}
+
+/* Base mobile unificada: regras abaixo vencem os ajustes mobile antigos que se sobrepunham. */
+@media (max-width: 600px) {
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { width: 100%; min-width: 0; max-width: 100%; overflow-x: hidden; }
+  body { min-height: 100vh; min-height: 100dvh; }
+  #app:not([hidden]) { display: grid !important; grid-template-columns: minmax(0,1fr) !important; width: 100%; min-width: 0; max-width: 100%; overflow: clip; }
+  .principal { width: 100%; min-width: 0; max-width: 100%; min-height: 100vh; min-height: 100dvh; gap: 14px !important; padding: 10px 12px calc(88px + env(safe-area-inset-bottom)) !important; overflow-x: clip; }
+  .pagina, .pagina.ativo, .pagina.ativo > *, .aba, .card, .card-resumo, .tabela-card { min-width: 0; max-width: 100%; }
+  .pagina.ativo { overflow-x: clip; scroll-margin-top: 76px; }
+  .pagina.ativo > .topo { scroll-margin-top: 0; }
+
+  /* Cabeçalho compacto, com espaço para o seletor de período abrir sem ser cortado. */
+  .principal > .topo, .topo {
+    position: sticky !important; top: 0 !important; z-index: 40; isolation: isolate;
+    display: grid !important; grid-template-columns: 40px minmax(0,1fr) max-content 36px !important;
+    align-items: center; gap: 6px 8px; width: calc(100% + 24px); max-width: none;
+    min-height: 52px; margin: -10px -12px 0 !important; padding: 7px 12px 9px !important;
+    overflow: visible !important; border-radius: 0 0 14px 14px;
+  }
+  .topo #btn-menu { grid-area: menu; width: 40px; height: 40px; }
+  .topo #titulo-pagina { grid-area: titulo; min-width: 0; margin: 0; overflow: hidden; font-size: .98rem; text-overflow: ellipsis; white-space: nowrap; }
+  .topo .home-periodo { grid-area: periodo; justify-self: end; min-width: 0; height: 42px; }
+  .topo .home-periodo button { min-width: 42px; min-height: 44px; }
+  .topo #home-periodo-abrir { min-width: 116px; min-height: 44px; padding-inline: 8px !important; font-size: .76rem; white-space: nowrap; }
+  .topo .home-avatar { grid-area: avatar; width: 36px; height: 36px; }
+  body[data-pagina="home"] .topo {
+    height: auto !important; min-height: 96px !important; max-height: none !important;
+    grid-template-rows: 42px 42px !important;
+    grid-template-areas: "menu titulo titulo avatar" "saudacao saudacao periodo periodo" !important;
+  }
+  body[data-pagina="home"] .home-boas-vindas { grid-area: saudacao; min-width: 0; padding: 0 2px !important; }
+  body[data-pagina="home"] .home-boas-vindas strong { font-size: .86rem; }
+  body[data-pagina="home"] .home-boas-vindas span { display: none; }
+  .topo.periodo-aberto, body[data-pagina="home"] .topo.periodo-aberto { z-index: 100 !important; overflow: visible !important; }
+  body .topo.periodo-aberto .filtros-periodo,
+  body[data-pagina="home"] .topo.periodo-aberto .filtros-periodo,
+  body[data-pagina="dashboard"] .topo.periodo-aberto .filtros-periodo {
+    position: absolute !important; top: calc(100% + 6px) !important; right: 10px !important; left: auto !important;
+    z-index: 120 !important; display: grid !important; grid-template-columns: minmax(0,1fr) minmax(90px,.7fr);
+    width: min(320px, calc(100vw - 24px)); gap: 8px; margin: 0; padding: 10px;
+    border: 1px solid #d2dfd3; border-radius: 12px; background: #fffefa; box-shadow: 0 10px 28px rgba(15,41,27,.24);
+  }
+  .topo.periodo-aberto .filtros-periodo select { width: 100%; min-width: 0; min-height: 48px; font-size: .88rem; }
+  /* A regra antiga escondia o filtro com especificidade maior que a abertura. */
+  body[data-pagina] .topo.periodo-aberto .filtros-periodo,
+  body[data-pagina] .topo:has(#home-periodo-abrir:focus) .filtros-periodo {
+    display: grid !important; position: absolute !important; top: calc(100% + 6px) !important;
+    right: 10px !important; left: auto !important; z-index: 120 !important;
+    grid-template-columns: minmax(0,1fr) minmax(90px,.7fr); gap: 8px;
+    width: min(320px, calc(100vw - 24px)); margin: 0; padding: 10px;
+    border: 1px solid #d2dfd3; border-radius: 12px; background: #fffefa;
+    box-shadow: 0 10px 28px rgba(15,41,27,.24);
+  }
+
+  /* Home: um resumo mensal compacto e grade curta de quatro atalhos. */
+  #pagina-home .home-financeiro-topo { display: flex; align-items: center; justify-content: flex-end; min-height: 0; }
+  #pagina-home .home-saldo-principal { display: none !important; }
+  #pagina-home .home-saldo-pendente { width: 100%; justify-content: space-between; padding: 7px 0; border: 0; background: transparent; }
+  #pagina-home .home-saldo-pendente > span { display: flex; align-items: baseline; justify-content: space-between; width: 100%; gap: 8px; }
+  #pagina-home .home-resumo-metrica-linha { padding: 10px 0 4px; border-top: 1px solid #edf0eb; }
+  #pagina-home .home-resumo-metrica-linha > span { min-width: 0; }
+  #pagina-home .home-mes-lucro strong { font-size: 1rem; font-weight: 800; }
+  #pagina-home .home-saldo-detalhes { display: none !important; }
+  #pagina-home .home-cartoes { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  #pagina-home .home-cartao { min-height: 112px; padding: 11px !important; }
+  #pagina-home .home-caixas { margin-top: 10px; }
+  #pagina-home .home-sem-caixa-aviso { margin-top: 8px; padding: 9px 11px; border-radius: 11px; font-size: .72rem; }
+  #pagina-home .home-caixa-card { margin-top: 0; }
+
+  /* Período no Dashboard: altura constante e texto explícito sem comparação. */
+  #pagina-dashboard #cards-resumo > .card-resumo { display: flex; min-height: 108px; flex-direction: column; justify-content: space-between; }
+  #pagina-dashboard .kpi-card .detalhe { min-height: 1em; }
+  #pagina-dashboard .dashboard-caixas { margin-top: 8px; }
+  #pagina-dashboard .dashboard-chart-heading { flex-wrap: wrap; }
+  #pagina-dashboard .grafico-card { min-width: 0; }
+  #pagina-dashboard .grafico-card canvas { max-width: 100% !important; }
+
+  .sub-abas { position: relative; }
+  .sub-abas::after { content: none; }
+
+  /* Alvos de toque, tipografia e cartões consistentes. */
+  button, .btn, select, input, textarea { max-width: 100%; }
+  button, .btn { min-height: 44px; touch-action: manipulation; }
+  input, select, textarea { min-height: 44px; min-width: 0; font-size: 16px !important; }
+  .cards, .dashboard-kpis, .kpi-grid, .grade-graficos, .grade-leite, .grade-manutencao { min-width: 0; max-width: 100%; }
+  .card, .card-resumo, .grafico-card, .tabela-card, .dashboard-caixas, .dashboard-previsao,
+  .home-saldo-card, .home-caixa-card, .home-cartao, .home-ultimos {
+    border-radius: 14px !important; box-shadow: 0 3px 12px rgba(27,67,50,.07) !important;
+  }
+  .cards, #cards-resumo, .dashboard-kpis, .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  .cards > *, #cards-resumo > *, .dashboard-kpis > *, .kpi-grid > * { min-width: 0; }
+  .card-resumo { min-height: 96px; padding: 11px !important; overflow-wrap: anywhere; }
+  .barra-acoes, .filtros, .filtros-linha { min-width: 0; max-width: 100%; flex-wrap: wrap !important; gap: 8px; }
+  .barra-acoes > *, .filtros > *, .filtros-linha > * { min-width: 0; max-width: 100%; }
+  .form-linha { min-width: 0; flex-wrap: wrap; }
+  .form-linha > *, .campo-duplo > *, .campo-triplo > * { min-width: 0; }
+  label { line-height: 1.35; }
+
+  /* Tabelas ficam contidas no próprio cartão. */
+  .tabela-card { display: block; width: 100%; overflow-x: auto !important; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
+  .tabela-card table { max-width: 100%; }
+  .tabela-card th, .tabela-card td { overflow-wrap: anywhere; }
+  .sub-abas { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 7px !important; max-width: 100%; overflow: visible !important; }
+  .sub-abas button { min-width: 0 !important; min-height: 44px; padding: 8px 6px !important; white-space: normal !important; overflow-wrap: anywhere; font-size: .78rem !important; line-height: 1.2; }
+
+  /* Navegação inferior sempre reservada no fluxo. */
+  #app:not([hidden]) > .mobile-nav {
+    position: fixed !important; right: 0; bottom: 0; left: 0; z-index: 80;
+    display: grid !important; grid-template-columns: repeat(5,minmax(0,1fr)) !important;
+    width: 100%; min-width: 0; min-height: calc(58px + env(safe-area-inset-bottom));
+    gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    background: #1b4332; border-top: 1px solid rgba(255,255,255,.14); box-shadow: 0 -4px 14px rgba(13,36,25,.12);
+  }
+  .mobile-nav-item { display: flex; min-width: 0; min-height: 48px !important; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 1px !important; }
+  .mobile-nav-item span { max-width: 100%; font-size: .62rem !important; line-height: 1.1; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+
+  /* Gráficos não ampliam a página nem perdem o título/legenda. */
+  .grade-graficos { grid-template-columns: minmax(0,1fr) !important; gap: 10px !important; }
+  .grafico-card { width: 100%; min-width: 0; min-height: 250px; height: auto; padding: 12px !important; overflow: hidden; }
+  .grafico-card canvas { display: block; width: 100% !important; max-width: 100% !important; }
+
+  dialog:not(.modal-pasto)[open] { width: min(96vw,560px); max-width: calc(100vw - 16px); max-height: calc(100dvh - 20px); overflow: hidden; }
+  dialog:not(.modal-pasto) > form { max-height: calc(100dvh - 20px); overflow-y: auto; overscroll-behavior: contain; }
+}
+
+/* Ajustes finais de alinhamento em telefones estreitos. */
+@media (max-width: 600px) {
+  body[data-pagina="planejamento"] .principal > .topo,
+  body[data-pagina="silagem"] .principal > .topo {
+    grid-template-columns: 40px minmax(0,1fr) minmax(116px,max-content) !important;
+    grid-template-areas: "menu titulo periodo" !important;
+    column-gap: 8px !important;
+  }
+  body[data-pagina="planejamento"] .topo #titulo-pagina,
+  body[data-pagina="silagem"] .topo #titulo-pagina { min-width: 0; font-size: .78rem; line-height: 1.15; }
+  #pagina-home .home-cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-auto-rows: minmax(108px, 1fr); align-items: stretch; }
+  #pagina-home .home-cartao,
+  #pagina-home .home-cartao--leite,
+  #pagina-home .home-cartao--tarefas { grid-column: auto !important; grid-row: auto !important; display: flex; min-height: 108px !important; height: 100%; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 5px; padding: 11px !important; }
+  #pagina-home .home-cartao--leite .home-cartao-topo,
+  #pagina-home .home-cartao--leite .home-cartao-conteudo { grid-column: auto; grid-row: auto; }
+  #pagina-home .home-cartao--leite .home-cartao-seta { display: block; }
+  #pagina-home .home-cartao--leite .home-cartao-icone { width: 32px; height: 32px; }
+  #pagina-home .home-cartao-valor { flex-wrap: wrap; gap: 3px 6px; }
+  #pagina-home .home-cartao-valor strong { font-size: .88rem; }
+  #pagina-home .home-cartao small { font-size: .62rem; }
+  #pagina-relatorios .cards,
+  #pagina-silagem .cards,
+  #pagina-equipamentos .cards,
+  #pagina-planejamento [id*="categorias"] .cards { grid-template-columns: minmax(0, 1fr) !important; }
+  #app:not([hidden]) > .mobile-nav { min-height: calc(68px + env(safe-area-inset-bottom)); padding: 5px 4px calc(7px + env(safe-area-inset-bottom)); }
+  .mobile-nav-item { min-height: 58px !important; gap: 3px; }
+  .mobile-nav-item span { font-size: .54rem !important; line-height: 1.1; white-space: nowrap !important; overflow-wrap: normal !important; }
+  .principal { padding-bottom: calc(104px + env(safe-area-inset-bottom)) !important; }
+  #tabela-ovinos { width: 100% !important; min-width: 0 !important; table-layout: fixed; }
+  #tabela-ovinos thead { display: none; }
+  #tabela-ovinos tbody { display: grid; gap: 10px; }
+  #tabela-ovinos tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px 10px; padding: 10px; border: 1px solid #e5eae3; border-radius: 12px; background: #fff; }
+  #tabela-ovinos tbody td { display: block; min-width: 0; padding: 2px 0; border: 0; overflow-wrap: anywhere; }
+  #tabela-ovinos tbody td:nth-child(1)::before { content: 'Data: '; }
+  #tabela-ovinos tbody td:nth-child(2)::before { content: 'Tipo: '; }
+  #tabela-ovinos tbody td:nth-child(3)::before { content: 'Descrição: '; }
+  #tabela-ovinos tbody td:nth-child(4)::before { content: 'Quantidade: '; }
+  #tabela-ovinos tbody td:nth-child(5)::before { content: 'Peso médio: '; }
+  #tabela-ovinos tbody td:nth-child(6)::before { content: 'Parceiro: '; }
+  #tabela-ovinos tbody td:nth-child(7)::before { content: 'Local: '; }
+  #tabela-ovinos tbody td:nth-child(8)::before { content: 'Valor: '; }
+  #tabela-ovinos tbody td:nth-child(9) { grid-column: 1 / -1; }
+  #tabela-ovinos tbody td:nth-child(9)::before { content: none; }
+}
+
+/* Na tela grande, rótulos e valores ganham separação e alinhamento. */
+@media (min-width: 601px) {
+  #pagina-home .home-sem-caixa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 8px 12px; }
+  #pagina-home .home-sem-caixa-aviso strong { flex: 0 0 auto; }
+  #pagina-home .home-resumo-metrica-linha { display: flex; align-items: stretch; gap: 18px; flex-wrap: wrap; }
+  #pagina-home .home-resumo-metrica-linha > span { display: grid; gap: 5px; min-width: 112px; }
+  #pagina-home .home-ultimo-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid #edf0eb; }
+  #pagina-home .home-ultimo-item > span { display: grid; min-width: 0; gap: 4px; }
+  #pagina-home .home-ultimo-item > strong { flex: 0 0 auto; }
+}
+
+/* Ajustes finais dos quatro pontos restantes em 390 px. */
+@media (max-width: 600px) {
+  /* O rótulo da página aberta no menu ocupa até três linhas legíveis. */
+  #mobile-nav-menu.ativo > span {
+    display: block !important;
+    max-width: 100%;
+    overflow: visible;
+    color: #f0d483;
+    font-size: .52rem !important;
+    font-weight: 700;
+    line-height: 1.05;
+    text-align: center;
+    text-overflow: clip;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .mobile-nav-menu #mobile-nav-page {
+    display: block;
+    max-width: 100%;
+    overflow: visible;
+    font-size: .48rem !important;
+    line-height: 1.05;
+    text-align: center;
+    text-overflow: clip;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .mobile-nav-menu { min-height: 62px !important; }
+  #app:not([hidden]) > .mobile-nav { min-height: calc(72px + env(safe-area-inset-bottom)); }
+  .principal { padding-bottom: calc(112px + env(safe-area-inset-bottom)) !important; }
+
+  /* Os dois resumos isolados ocupam a largura do painel. */
+  #pagina-planejamento #aba-categorias > #lista-categorias {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 100%;
+    align-self: stretch;
+    grid-column: 1 / -1;
+    box-sizing: border-box;
+  }
+  #pagina-planejamento .sub-abas button:last-child { grid-column: 1 / -1; }
+  #pagina-contas #contas-resumo > :nth-child(3) { grid-column: 1 / -1; }
+
+  /* Reduz o eixo mensal de Resultados para caber entre as bordas do gráfico. */
+  #pagina-resultados .grafico-card { overflow: hidden !important; }
+  #pagina-resultados #graf-desemp {
+    display: block;
+    width: calc(100% - 16px) !important;
+    max-width: calc(100% - 16px) !important;
+    margin: 0 auto !important;
+  }
 }
