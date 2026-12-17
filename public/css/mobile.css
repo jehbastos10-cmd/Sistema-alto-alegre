@@ -1119,18 +1119,20 @@
   /* Cabeçalho compacto, com espaço para o seletor de período abrir sem ser cortado. */
   .principal > .topo, .topo {
     position: sticky !important; top: 0 !important; z-index: 40; isolation: isolate;
-    display: grid !important; grid-template-columns: 44px minmax(0,1fr) minmax(116px,144px) !important;
-    grid-template-rows: minmax(52px,auto) !important;
+    display: grid !important; grid-template-columns: 42px minmax(0,1fr) minmax(144px,152px) !important;
+    grid-template-rows: minmax(58px,auto) !important;
     grid-template-areas: "menu titulo periodo" !important;
     align-items: center; gap: 6px 8px; width: calc(100% + 24px); max-width: none;
-    min-height: 52px; margin: -10px -12px 0 !important; padding: 7px 12px 9px !important;
+    min-height: 58px; margin: -10px -12px 0 !important;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px !important;
     overflow: visible !important; border-radius: 0 0 14px 14px;
+    background: linear-gradient(110deg, #173c2d, #24583f); box-shadow: 0 4px 14px rgba(20,54,38,.18);
   }
-  .topo #btn-menu { grid-area: menu; width: 40px; height: 40px; }
-  .topo #titulo-pagina { grid-area: titulo; min-width: 0; margin: 0; overflow: hidden; font-size: .98rem; text-overflow: ellipsis; white-space: nowrap; }
-  .topo .home-periodo { grid-area: periodo; justify-self: end; min-width: 0; height: 42px; }
+  .topo #btn-menu { grid-area: menu; width: 42px; height: 42px; flex: 0 0 42px; }
+  .topo #titulo-pagina { grid-area: titulo; min-width: 0; margin: 0; overflow: visible; color: #fff; font-size: 1rem; font-weight: 700; line-height: 1.2; text-overflow: clip; white-space: nowrap; }
+  .topo .home-periodo { grid-area: periodo; justify-self: end; width: 100%; min-width: 0; height: 44px; }
   .topo .home-periodo button { min-width: 42px; min-height: 44px; }
-  .topo #home-periodo-abrir { min-width: 116px; min-height: 44px; padding-inline: 8px !important; font-size: .76rem; white-space: nowrap; }
+  .topo #home-periodo-abrir { width: 100%; min-width: 0; min-height: 44px; padding-inline: 7px !important; font-size: .8rem; font-weight: 700; line-height: 1.1; white-space: nowrap; }
   .topo .home-avatar, .topo .home-boas-vindas-desktop { display: none !important; }
   body[data-pagina="home"] .topo {
     height: auto !important; min-height: 58px !important; max-height: none !important;
@@ -1350,4 +1352,60 @@
   .historico-transacao-lista li { padding: 10px 0; border-bottom: 1px solid #e8ede7; }
   .historico-transacao-lista time { display: block; color: #657267; font-size: .82rem; }
   .historico-transacao-lista p { margin: 5px 0 0; overflow-wrap: anywhere; }
+}
+
+/* Acabamento mobile com hierarquia e navegação de aplicativo. */
+@media (max-width: 600px) {
+  :root {
+    --mobile-ink: #20342a;
+    --mobile-muted: #627168;
+    --mobile-line: #e5ebe5;
+    --mobile-canvas: #f3f6f3;
+    --mobile-surface: #fff;
+    --mobile-brand: #174531;
+    --mobile-accent: #dfc16b;
+  }
+  html { background: var(--mobile-canvas); -webkit-text-size-adjust: 100%; }
+  body { background: var(--mobile-canvas); color: var(--mobile-ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  .principal { gap: 16px !important; padding: 12px 16px calc(88px + env(safe-area-inset-bottom)) !important; }
+  .principal > .topo, .topo {
+    top: 0 !important; width: calc(100% + 32px); margin: -12px -16px 0 !important;
+    min-height: 62px; padding: max(8px,env(safe-area-inset-top)) 16px 8px !important;
+    grid-template-columns: 44px minmax(0,1fr) minmax(144px,152px) !important;
+    gap: 8px; border: 0; border-radius: 0 0 18px 18px;
+    background: linear-gradient(115deg,#143e2c,#20553b); box-shadow: 0 5px 16px rgba(21,57,40,.16);
+  }
+  .topo #btn-menu { width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.16); border-radius: 13px; background: rgba(255,255,255,.09); }
+  .topo #titulo-pagina { color: #fff; font-size: 1rem; font-weight: 720; letter-spacing: -.015em; }
+  .topo .home-periodo { height: 44px; border-color: rgba(255,255,255,.22); border-radius: 13px; background: rgba(255,255,255,.1); }
+  .topo #home-periodo-abrir { color: #fff; font-size: .78rem; font-weight: 700; }
+  .pagina { color: var(--mobile-ink); }
+  .pagina > h2, .pagina > h3, .pagina .secao-titulo { color: var(--mobile-ink); letter-spacing: -.02em; }
+  .card, .card-resumo, .grafico-card, .tabela-card, .dashboard-caixas, .dashboard-previsao,
+  .home-saldo-card, .home-caixa-card, .home-cartao, .home-ultimos {
+    border: 1px solid var(--mobile-line) !important; border-radius: 17px !important;
+    background: var(--mobile-surface); box-shadow: 0 2px 10px rgba(25,54,36,.045) !important;
+  }
+  .cards, #cards-resumo, .dashboard-kpis, .kpi-grid, .home-cartoes { gap: 10px !important; }
+  .card-resumo { padding: 12px !important; }
+  .card-resumo .valor, .kpi-card strong { letter-spacing: -.035em; }
+  button, .btn, input, select, textarea { border-radius: 12px; }
+  button, .btn { transition: background-color .16s ease, transform .12s ease, box-shadow .16s ease; }
+  button:active, .btn:active { transform: scale(.98); }
+  input, select, textarea { border-color: #d6e0d7; background-color: #fff; color: var(--mobile-ink); }
+  input:focus, select:focus, textarea:focus { outline: 3px solid rgba(43,116,77,.16); border-color: #3c8059; }
+  #app:not([hidden]) > .mobile-nav {
+    min-height: calc(66px + env(safe-area-inset-bottom)); padding: 5px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255,255,255,.1); background: #123c2b;
+    box-shadow: 0 -6px 20px rgba(17,48,33,.16); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  }
+  .mobile-nav-item { min-height: 52px !important; gap: 4px; border-radius: 14px; color: #dce9df; }
+  .mobile-nav-item svg { width: 20px; height: 20px; }
+  .mobile-nav-item span { color: inherit; font-size: .62rem !important; font-weight: 650; letter-spacing: -.01em; }
+  .mobile-nav-item.ativo { color: #f1d98d; background: rgba(255,255,255,.1); transform: none; }
+  .mobile-nav-item.ativo::after { right: 40%; bottom: 3px; left: 40%; height: 2px; background: var(--mobile-accent); }
+  .mobile-nav-novo { color: #f1d98d; }
+  .mobile-nav-novo svg { width: 22px; height: 22px; }
+  .mobile-nav-menu #mobile-nav-page { color: #fff; }
+  .home-atalhos-campo button { border-color: var(--mobile-line); border-radius: 13px; box-shadow: 0 1px 4px rgba(25,54,36,.04); }
 }
