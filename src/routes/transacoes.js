@@ -14,7 +14,21 @@ const router = express.Router();
 router.use(autenticar);
 
 function validar(b) {
-  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.projeto_id != null && b.projeto_id !== '' && !v.integer(b.projeto_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
+  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.projeto_id != null && b.projeto_id !== '' && !v.integer(b.projeto_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) || (b.caixa !== undefined && b.caixa !== null && b.caixa !== '' && !v.caixaValido(b.caixa)) ? ['Dados da transação inválidos.'] : [];
+}
+// Parte 18 — sugestão automática de caixa pela categoria (podendo trocar antes de salvar).
+// Gado / Gado de corte / Venda de Gado e rendimento do dinheiro do gado → Caixa do Gado;
+// Leite, aluguéis, Café/Milho/Soja e outras receitas mensais → Caixa Recorrente.
+const CATEGORIAS_CAIXA_GADO = ['gado', 'gado de corte', 'venda de gado', 'compra de gado', 'gado gordo', 'boi', 'novilha', 'rendimento'];
+const CATEGORIAS_RECORRENTE = ['leite', 'aluguel', 'café', 'milho', 'soja'];
+async function sugerirCaixa(uid, categoriaId) {
+  if (!categoriaId || !v.integer(categoriaId)) return null;
+  const { rows: [c] } = await pool.query('SELECT lower(trim(nome)) AS nome, tipo FROM categorias WHERE id=$1', [categoriaId]);
+  if (!c) return null;
+  if (CATEGORIAS_CAIXA_GADO.some(n => c.nome.includes(n))) return 'gado';
+  if (c.tipo === 'receita' && CATEGORIAS_RECORRENTE.some(n => c.nome.includes(n))) return 'recorrente';
+  if (c.tipo === 'receita' && CATEGORIAS_CAIXA_GADO.some(n => c.nome.includes(n))) return 'gado';
+  return null; // demais receitas: a pessoa escolhe o caixa
 }
 async function validarProjeto(usuarioId, tipo, projetoId) {
   if (!projetoId) return true;
@@ -23,6 +37,13 @@ async function validarProjeto(usuarioId, tipo, projetoId) {
     'SELECT 1 FROM projetos_fazenda WHERE id=$1 AND usuario_id=$2', [projetoId, usuarioId]);
   return rowCount > 0;
 }
+router.get('/sugestao-caixa', async (req, res, next) => {
+  try {
+    if (!v.integer(req.query.categoria_id)) return res.status(400).json({ erro: 'Categoria inválida.' });
+    const caixa = await sugerirCaixa(req.usuario.id, req.query.categoria_id);
+    res.json({ caixa });
+  } catch (e) { next(e); }
+});
 router.param('id', (req,res,next,id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 router.get('/:id', async (req,res,next) => {
   try {
@@ -33,18 +54,22 @@ router.get('/:id', async (req,res,next) => {
 router.patch('/:id/pagar', async (req,res,next) => {
   try {
     const pagaEm = req.body?.paga_em === undefined ? hojeSaoPaulo() : req.body.paga_em;
+    const caixa = req.body?.caixa === undefined ? undefined : req.body.caixa;
     if (!v.date(pagaEm)) return res.status(400).json({ erro: 'Data efetiva do pagamento inválida.' });
-    const { rows } = await pool.query("UPDATE transacoes SET status='pago', data=$3, atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id,pagaEm]);
+    if (caixa !== undefined && caixa !== null && caixa !== '' && !v.caixaValido(caixa)) return res.status(400).json({ erro: 'Caixa inválido.' });
+    const { rows } = await pool.query("UPDATE transacoes SET status='pago', data=$3, caixa=coalesce($4,caixa), atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id,pagaEm,caixa || null]);
     return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Conta pendente não encontrada.' });
   } catch(e) { next(e); }
 });
-// GET /api/transacoes — filtros: busca, tipo, status, categoria, de, ate, pagina
+
+// GET /api/transacoes — filtros: busca, tipo, status, categoria, caixa, de, ate, pagina
 router.get('/', async (req, res) => {
   try {
-    const { busca, tipo, status, categoria, de, ate } = req.query;
+    const { busca, tipo, status, categoria, caixa, de, ate } = req.query;
     const pagina = Math.min(1000000, Math.max(1, parseInt(req.query.pagina) || 1));
     const porPagina = Math.max(1, Math.min(100, parseInt(req.query.porPagina) || 20));
     if ((de && !v.date(de)) || (ate && !v.date(ate)) || (categoria && !v.integer(categoria)) || (de && ate && de > ate)) return res.status(400).json({ erro: 'Filtro inválido.' });
+    if (caixa && !v.caixaValido(caixa)) return res.status(400).json({ erro: 'Filtro inválido.' });
     const params = [req.usuario.id];
     let where = 't.usuario_id = $1';
     const add = v => { params.push(v); return `$${params.length}`; };
@@ -52,6 +77,7 @@ router.get('/', async (req, res) => {
     if (tipo) where += ` AND t.tipo = ${add(tipo)}`;
     if (status) where += ` AND t.status = ${add(status)}`;
     if (categoria) where += ` AND t.categoria_id = ${add(categoria)}`;
+    if (caixa) where += ` AND t.caixa = ${add(caixa)}`;
     if (de) where += ` AND t.data >= ${add(de)}`;
     if (ate) where += ` AND t.data <= ${add(ate)}`;
 
@@ -85,10 +111,10 @@ router.post('/', async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes, projeto_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, caixa, observacoes, projeto_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [req.usuario.id, b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
-      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null, projetoId]
+      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.caixa || null, b.observacoes || null, projetoId]
     );
     const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
     if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
@@ -124,12 +150,12 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ erro: 'Escolha um projeto válido para uma despesa.' });
     const { rows } = await client.query(
       `UPDATE transacoes SET tipo=$1, categoria_id=$2, descricao=$3, valor=$4, data=$5,
-              vencimento=$6, status=$7, forma_pagamento=$8, observacoes=$9,
-              projeto_id=$10, atualizado_em=now()
-       WHERE id=$11 AND usuario_id=$12 RETURNING *`,
+              vencimento=$6, status=$7, forma_pagamento=$8, caixa=$10, observacoes=$9,
+              projeto_id=$11, atualizado_em=now()
+       WHERE id=$12 AND usuario_id=$13 RETURNING *`,
       [b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
       b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null,
-      projetoId, req.params.id, req.usuario.id]
+      b.caixa || null, projetoId, req.params.id, req.usuario.id]
     );
     const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
     if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
@@ -142,16 +168,28 @@ router.put('/:id', async (req, res) => {
   } finally { client?.release(); }
 });
 
-// DELETE /api/transacoes/:id
+// DELETE /api/transacoes/:id — excluir uma perna de transferência exclui a outra também.
 router.delete('/:id', async (req, res) => {
+  const client = await pool.connect();
   try {
-    const { rowCount } = await pool.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
-    if (!rowCount) return res.status(404).json({ erro: 'Transação não encontrada.' });
-    res.json({ ok: true });
+    await client.query('BEGIN');
+    const { rows: [alvo] } = await client.query(
+      'SELECT * FROM transacoes WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
+    if (!alvo) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Transação não encontrada.' }); }
+    const { rows: [par] } = await client.query(
+      `SELECT t.* FROM transferencias_caixas x
+       JOIN transacoes t ON t.id = CASE WHEN x.transacao_saida_id=$1 THEN x.transacao_entrada_id ELSE x.transacao_saida_id END
+       WHERE x.usuario_id=$2 AND ($1 = ANY(ARRAY[x.transacao_saida_id, x.transacao_entrada_id]))`,
+      [alvo.id, req.usuario.id]);
+    await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [alvo.id, req.usuario.id]);
+    if (par) await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [par.id, req.usuario.id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, par_excluido: Boolean(par) });
   } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error(e);
     res.status(500).json({ erro: 'Erro ao excluir transação.' });
-  }
+  } finally { client.release(); }
 });
 
 module.exports = router;

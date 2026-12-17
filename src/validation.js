@@ -18,4 +18,7 @@ function period(query) {
 // Lista única de formas de pagamento aceitas em todo o sistema (transações, gado, contas, importação).
 const FORMAS_PAGAMENTO = ['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'];
 const formaPagamento = v => FORMAS_PAGAMENTO.includes(v);
-module.exports = { text, money, integer, date, period, FORMAS_PAGAMENTO, formaPagamento };
+// Parte 18 — caixas fixos do sistema.
+const CAIXAS = ['gado', 'recorrente'];
+const caixaValido = v => CAIXAS.includes(v);
+module.exports = { text, money, integer, date, period, FORMAS_PAGAMENTO, formaPagamento, CAIXAS, caixaValido };

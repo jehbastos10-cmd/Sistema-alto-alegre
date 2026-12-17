@@ -170,7 +170,7 @@ router.post('/', express.raw({ type: ['application/octet-stream'], limit: '10mb'
         if (c && c.tipo === tipo) categoria_id = c.id;
         else erros.push(`Linha ${n}: categoria "${nomeCat}" não encontrada para ${tipo} — lançada sem categoria.`);
       }
-      validas.push([req.usuario.id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma, observacoes]);
+      validas.push([req.usuario.id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma, observacoes, null]);
     });
 
     const client = await pool.connect();
@@ -179,8 +179,8 @@ router.post('/', express.raw({ type: ['application/octet-stream'], limit: '10mb'
       await client.query('BEGIN');
       for (const l of validas) {
         await client.query(
-          `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, l);
+          `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes, caixa)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, l);
         inseridos++;
       }
       await client.query('COMMIT');

@@ -186,14 +186,27 @@
               <span><small>A pagar</small><strong class="home-finance-value" id="home-saldo-pendente">R$ 0,00</strong></span>
             </span>
           </span>
+          <span class="home-resumo-metrica-linha" aria-label="Resultado do mês">
+            <span><small>Entradas</small><strong id="home-mes-entradas">R$ 0,00</strong></span>
+            <span><small>Despesas</small><strong id="home-mes-despesas">R$ 0,00</strong></span>
+            <span class="home-mes-lucro"><small>Lucro</small><strong id="home-mes-lucro">R$ 0,00</strong></span>
+          </span>
           <span class="home-saldo-detalhes">
             <span class="home-saldo-item">
-              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Receitas</span>
-              <strong class="home-finance-value" id="home-saldo-receitas">R$ 0,00</strong>
+              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Caixa do Gado</span>
+              <strong class="home-finance-value" id="home-caixa-gado">R$ 0,00</strong>
             </span>
-            <span class="home-saldo-item home-saldo-item-despesa">
-              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m6-6-6 6-6-6"/></svg>Despesas</span>
-              <strong class="home-finance-value" id="home-saldo-despesas">R$ 0,00</strong>
+            <span class="home-saldo-item">
+              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Caixa Recorrente</span>
+              <strong class="home-finance-value" id="home-caixa-recorrente">R$ 0,00</strong>
+            </span>
+            <span class="home-saldo-item">
+              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Total geral</span>
+              <strong class="home-finance-value" id="home-caixa-total">R$ 0,00</strong>
+            </span>
+            <span class="home-saldo-item" id="home-caixa-sem-item" hidden>
+              <span class="home-saldo-item-rotulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Sem caixa definido</span>
+              <strong class="home-finance-value" id="home-caixa-sem">R$ 0,00</strong>
             </span>
           </span>
           <span class="home-proporcao" id="home-proporcao" role="img" aria-label="Proporção entre receitas e despesas">
@@ -201,6 +214,31 @@
             <span class="home-proporcao-despesas" id="home-proporcao-despesas"></span>
           </span>
         </button>
+        <aside class="home-sem-caixa-aviso" id="home-sem-caixa-aviso" hidden>
+          <span>Valores antigos ainda sem caixa definido</span><strong id="home-sem-caixa-valor">R$ 0,00</strong>
+        </aside>
+        <section class="home-caixas" aria-label="Resultado por caixa">
+          <article class="card home-caixa-card" id="home-caixa-card-gado">
+            <header><h3>🐄 Caixa do Gado</h3><small>no período</small></header>
+            <dl class="home-caixa-linhas">
+              <div><dt>Entradas</dt><dd id="hcg-entradas">R$ 0,00</dd></div>
+              <div><dt>Despesas</dt><dd id="hcg-despesas">R$ 0,00</dd></div>
+              <div><dt>Lucro</dt><dd id="hcg-lucro">R$ 0,00</dd></div>
+              <div><dt>Saldo atual</dt><dd id="hcg-saldo">R$ 0,00</dd></div>
+            </dl>
+            <small class="home-caixa-nota">Saldo atual é de hoje; o resto segue o mês escolhido.</small>
+          </article>
+          <article class="card home-caixa-card" id="home-caixa-card-recorrente">
+            <header><h3>🔁 Caixa Recorrente</h3><small>no período</small></header>
+            <dl class="home-caixa-linhas">
+              <div><dt>Entradas</dt><dd id="hcr-entradas">R$ 0,00</dd></div>
+              <div><dt>Despesas</dt><dd id="hcr-despesas">R$ 0,00</dd></div>
+              <div><dt>Lucro</dt><dd id="hcr-lucro">R$ 0,00</dd></div>
+              <div><dt>Saldo atual</dt><dd id="hcr-saldo">R$ 0,00</dd></div>
+            </dl>
+            <small class="home-caixa-nota">Saldo atual é de hoje; o resto segue o mês escolhido.</small>
+          </article>
+        </section>
         <section class="card home-lembretes" aria-labelledby="home-lembretes-titulo">
           <div class="home-lembretes-cabecalho">
             <div><small>CONTAS E PRAZOS</small><h3 id="home-lembretes-titulo">Lembretes</h3></div>
@@ -217,6 +255,10 @@
           <div class="card home-stat-skeleton" aria-hidden="true"></div>
           <div class="card home-stat-skeleton" aria-hidden="true"></div>
         </div>
+        <section class="card home-ultimos" id="home-ultimos" aria-labelledby="home-ultimos-titulo" hidden>
+          <div class="home-ultimos-topo"><h3 id="home-ultimos-titulo">Últimos lançamentos</h3><small>Mais recentes</small></div>
+          <div id="home-ultimos-lista"></div>
+        </section>
         <div class="home-atualizado"><span id="home-atualizado"></span></div>
       </section>
 
@@ -278,6 +320,50 @@
           </details>
           <p class="previsao-nota">Estimativa baseada nos lançamentos pagos que entram no saldo do Dashboard (sem vendas de gado), contas pendentes e despesas projetadas. Despesas sem vencimento são consideradas para hoje. Não inclui saldo inicial não registrado; evite lançar a mesma despesa em Contas a pagar e Despesas projetadas.</p>
         </section>
+        <section class="card dashboard-caixas">
+          <div class="dashboard-chart-heading"><div><span>DOIS CAIXAS</span><h3>Saldos por caixa</h3></div><small>Caixa do Gado · Caixa Recorrente</small></div>
+          <div class="previsao-kpis" id="caixas-resumo"></div>
+          <div id="caixas-resultado"></div>
+          <details class="previsao-configuracao">
+            <summary id="caixas-iniciais-resumo">Configurar saldos iniciais dos caixas</summary>
+            <p>Divida o saldo inicial entre os dois caixas na mesma data-base. O sistema soma os lançamentos pagos posteriores de cada caixa.</p>
+            <form id="form-caixas-iniciais">
+              <label>Saldo inicial do Caixa do Gado (R$)
+                <input type="number" id="caixa-gado-inicial" step="0.01" required>
+              </label>
+              <label>Saldo inicial do Caixa Recorrente (R$)
+                <input type="number" id="caixa-recorrente-inicial" step="0.01" required>
+              </label>
+              <label>Data-base (a mesma para os dois)
+                <input type="date" id="caixas-data-base" required>
+              </label>
+              <div class="previsao-configuracao-acoes">
+                <button type="submit" class="btn btn-primario">Salvar saldos iniciais</button>
+              </div>
+            </form>
+          </details>
+          <details class="previsao-configuracao">
+            <summary>Transferir entre caixas</summary>
+            <p>Move dinheiro de um caixa para o outro sem virar receita nem despesa: o total geral não muda.</p>
+            <form id="form-transferir-caixa">
+              <label>Sai de
+                <select id="transfer-origem"><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select>
+              </label>
+              <label>Entra em
+                <select id="transfer-destino"><option value="recorrente">Caixa Recorrente</option><option value="gado">Caixa do Gado</option></select>
+              </label>
+              <label>Valor (R$)
+                <input type="number" id="transfer-valor" step="0.01" min="0.01" required>
+              </label>
+              <label>Data
+                <input type="date" id="transfer-data" required>
+              </label>
+              <div class="previsao-configuracao-acoes">
+                <button type="submit" class="btn btn-primario">Transferir</button>
+              </div>
+            </form>
+          </details>
+        </section>
         <div class="grade-graficos">
           <div class="card grafico-card grafico-principal">
             <div class="dashboard-chart-heading"><div><span>DESEMPENHO FINANCEIRO</span><h3>Receitas e despesas</h3></div><small>Últimos 12 meses</small></div>
@@ -306,6 +392,7 @@
           <div id="filtros-transacoes" class="filtros-transacoes">
           <select id="filtro-tipo"><option value="">Todos os tipos</option><option value="receita">Receitas</option><option value="despesa">Despesas</option></select>
           <select id="filtro-status"><option value="">Todos os status</option><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
+          <select id="filtro-caixa"><option value="">Todos os caixas</option><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select>
           <select id="filtro-cat-trans"></select>
           <button type="button" class="btn" id="btn-limpar-filtros-trans">Limpar filtros</button>
           </div>
@@ -314,7 +401,7 @@
         </div>
         <div class="card tabela-card">
           <table id="tabela-trans">
-            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Forma</th><th>Status</th><th>Valor</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Forma</th><th>Caixa</th><th>Status</th><th>Valor</th><th>Ações</th></tr></thead>
             <tbody></tbody>
           </table>
           <div id="transacoes-cards" class="transacoes-cards" aria-label="Lançamentos"></div>
@@ -795,7 +882,7 @@
         <label>Valor (R$)<input type="text" id="venda-animal-valor" data-num-format="moeda" inputmode="decimal" required></label>
       </div>
       <label>Comprador<input type="text" id="venda-animal-comprador" maxlength="120"></label>
-      <label>Forma de pagamento<select id="venda-animal-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option></select></label>
+      <label>Forma de pagamento<select id="venda-animal-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option><option value="crediário">Crediário (a prazo)</option></select></label>
       <label><input type="checkbox" id="venda-animal-gerar-receita" checked> Gerar receita na categoria Gado</label>
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-venda-animal">Cancelar</button>
@@ -843,6 +930,9 @@
         <label id="lbl-gado-forma">Forma de pagamento
           <select id="gado-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
         </label>
+        <label id="lbl-gado-caixa">Caixa
+          <select id="gado-caixa"><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select>
+        </label>
       </div>
       <label>Observações<textarea id="gado-obs" rows="2"></textarea></label>
       <div class="modal-acoes">
@@ -867,6 +957,9 @@
       </div>
       <label>Forma de pagamento
         <select id="cp-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+      </label>
+      <label>Caixa de origem (de onde sai quando pagar)
+        <select id="cp-caixa"><option value="">— escolher no pagamento —</option><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select>
       </label>
       <label>Observações<textarea id="cp-obs" rows="2"></textarea></label>
       <div class="modal-acoes">
@@ -910,6 +1003,9 @@
       </div>
       <label>Forma de pagamento
         <select id="pay-parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+      </label>
+      <label>Saiu de qual caixa?
+        <select id="pay-parcela-caixa"><option value="">— escolha o caixa —</option><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select>
       </label>
       <label>Motivo curto opcional<input type="text" id="pay-parcela-motivo" maxlength="200"></label>
       <div id="pay-parcela-preview" class="parcela-preview" hidden></div>
@@ -1054,6 +1150,7 @@
       <div class="campo-duplo">
         <label>Status<select id="edit-trans-status"><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select></label>
         <label>Forma de pagamento<select id="edit-trans-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option></select></label>
+        <label>Caixa<select id="edit-trans-caixa"><option value="">— sem caixa —</option><option value="gado">Caixa do Gado</option><option value="recorrente">Caixa Recorrente</option></select></label>
       </div>
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-editar-trans">Cancelar</button>

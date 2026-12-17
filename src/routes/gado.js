@@ -185,6 +185,9 @@ router.patch('/animais/:id/brinco', async(req,res)=>{
 router.patch('/animais/:id/vender', async(req,res)=>{
   const b=req.body||{}; const valor=Number(b.valor)||0;
   if(!v.date(b.data)||valor<=0||!v.money(valor))return res.status(400).json({erro:'Informe data e valor válidos da venda.'});
+  // Parte 18: crediário/a prazo só entra no caixa quando o dinheiro for recebido.
+  const aPrazo = (b.forma_pagamento === 'crediário') || b.receber_depois === true;
+  const caixa = aPrazo ? null : 'gado';
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -193,15 +196,15 @@ router.patch('/animais/:id/vender', async(req,res)=>{
     const animal=a.rows[0]; let transacaoId=animal.transacao_id;
     if(b.gerar_receita!==false){
       const cat=await client.query(`INSERT INTO categorias (nome,tipo,cor) VALUES ('Gado','receita','#6d4c41') ON CONFLICT (nome,tipo) DO UPDATE SET nome=categorias.nome RETURNING id`);
-      const t=await client.query(`INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,observacoes)
-        VALUES ($1,'receita',$2,$3,$4,$5,'pago',$6,$7) RETURNING id`,
-        [req.usuario.id,cat.rows[0].id,`Venda do animal ${animal.numero_brinco}${animal.nome?' · '+animal.nome:''}`,valor,b.data,b.forma_pagamento||'dinheiro',b.comprador?`Comprador: ${String(b.comprador).slice(0,120)}`:null]);
+      const t=await client.query(`INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,caixa,observacoes)
+        VALUES ($1,'receita',$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [req.usuario.id,cat.rows[0].id,`Venda do animal ${animal.numero_brinco}${animal.nome?' · '+animal.nome:''}`,valor,b.data,aPrazo?'pendente':'pago',b.forma_pagamento||'dinheiro',caixa,b.comprador?`Comprador: ${String(b.comprador).slice(0,120)}`:null]);
       transacaoId=t.rows[0].id;
     }
     await client.query(`UPDATE animais_gado SET status='vendido',data_saida=$1,comprador=$2,valor_venda=$3,transacao_id=$4,atualizado_em=now() WHERE id=$5`,
       [b.data,String(b.comprador||'').trim()||null,valor,transacaoId,req.params.id]);
     await client.query('INSERT INTO historico_animais_gado (usuario_id,animal_id,tipo,descricao) VALUES ($1,$2,$3,$4)',
-      [req.usuario.id,req.params.id,'venda',`Venda em ${b.data} por R$ ${valor.toFixed(2).replace('.',',')}${b.comprador?' · comprador '+String(b.comprador).slice(0,120):''}${b.gerar_receita!==false?' · receita gerada na categoria Gado':' · receita não gerada'}`]);
+      [req.usuario.id,req.params.id,'venda',`Venda em ${b.data} por R$ ${valor.toFixed(2).replace('.',',')}${b.comprador?' · comprador '+String(b.comprador).slice(0,120):''}${aPrazo?' · crediário: entra no caixa quando receber':' · receita gerada na categoria Gado'}`]);
     await client.query('COMMIT');
     res.json({ok:true,status:'vendido',transacao_id:transacaoId});
   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
@@ -235,6 +238,7 @@ router.post('/', async (req, res) => {
     (b.parceiro != null && b.parceiro !== '' && !v.text(b.parceiro, 120)) ||
     (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ||
     (b.forma_pagamento && !FORMAS.includes(b.forma_pagamento)) ||
+    (b.caixa !== undefined && b.caixa !== null && b.caixa !== '' && !v.caixaValido(b.caixa)) ||
     (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)))
     return res.status(400).json({ erro: 'Dados do movimento inválidos.' });
   if (b.tipo === 'venda' && !(valor > 0)) return res.status(400).json({ erro: 'Informe o valor recebido na venda.' });
@@ -267,19 +271,23 @@ router.post('/', async (req, res) => {
       return res.status(409).json({ erro: 'Quantidade maior que o rebanho disponível nesse escopo.', disponivel: Number(saldo.disponivel) });
     }
     let transacaoId = null;
+    // Parte 18: venda de gado entra no Caixa do Gado (crediário só quando receber);
+    // compra de gado pergunta de qual caixa saiu (b.caixa).
+    const aPrazo = b.tipo === 'venda' && b.forma_pagamento === 'crediário';
     if (b.tipo === 'venda' && valor > 0) {
       const catId = await categoriaGado(client);
       const { rows: [t] } = await client.query(
-        `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,observacoes)
-         VALUES ($1,'receita',$2,$3,$4,$5,'pago',$6,$7) RETURNING id`,
-        [req.usuario.id, catId, b.descricao.trim(), valor, b.data, b.forma_pagamento || 'dinheiro', b.observacoes || null]);
+        `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,caixa,observacoes)
+         VALUES ($1,'receita',$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [req.usuario.id, catId, b.descricao.trim(), valor, b.data, aPrazo ? 'pendente' : 'pago', b.forma_pagamento || 'dinheiro', aPrazo ? null : 'gado', b.observacoes || null]);
       transacaoId = t.id;
     } else if (b.tipo === 'entrada' && valor > 0) {
+      if (!b.caixa) { await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Informe de qual caixa saiu o dinheiro da compra.' }); }
       const catId = await categoriaCompraGado(client);
       const { rows: [t] } = await client.query(
-        `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,observacoes)
-         VALUES ($1,'despesa',$2,$3,$4,$5,'pago',$6,$7) RETURNING id`,
-        [req.usuario.id, catId, `${b.descricao.trim()} (compra de gado)`, valor, b.data, b.forma_pagamento || 'dinheiro', b.observacoes || null]);
+        `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,status,forma_pagamento,caixa,observacoes)
+         VALUES ($1,'despesa',$2,$3,$4,$5,'pago',$6,$7,$8) RETURNING id`,
+        [req.usuario.id, catId, `${b.descricao.trim()} (compra de gado)`, valor, b.data, b.forma_pagamento || 'dinheiro', b.caixa, b.observacoes || null]);
       transacaoId = t.id;
     }
     let localId = null;

@@ -370,6 +370,67 @@ body[data-pagina="home"] #home-atalhos { display: none; }
 .home-proporcao.vazio .home-proporcao-receitas,
 .home-proporcao.vazio .home-proporcao-despesas { width: 0 !important; background: transparent; }
 
+/* Parte 19 — resultado por caixa na Home */
+.home-caixas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--home-space-2);
+  min-width: 0;
+}
+.home-caixa-card {
+  min-width: 0;
+  padding: var(--home-space-4);
+  border-color: #e6ddc4 !important;
+  background: linear-gradient(125deg, #fffdf7 0%, #f7f5eb 100%) !important;
+}
+.home-caixa-card header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin-bottom: 10px;
+}
+.home-caixa-card header h3 { margin: 0; font-size: 1.02rem; }
+.home-caixa-card header small { color: #6b7d6f; }
+.home-caixa-linhas {
+  margin: 0; display: grid; gap: 6px;
+}
+.home-caixa-linhas > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+}
+.home-caixa-linhas dt { color: #52665a; font-size: .92rem; }
+.home-caixa-linhas dd {
+  margin: 0; font-variant-numeric: tabular-nums; font-weight: 600;
+  overflow-wrap: anywhere; text-align: right;
+}
+.home-caixa-linhas div:nth-child(3) dd { color: #24734b; }
+.home-caixa-nota { display: block; margin-top: 8px; color: #6b7d6f; font-size: .78rem; }
+@media (max-width: 420px) {
+  .home-caixas { grid-template-columns: 1fr; }
+  .home-caixa-linhas dt { font-size: .88rem; }
+  .home-caixa-linhas dd { font-size: .95rem; }
+}
+
+/* Parte 19 — resultado por caixa no Dashboard */
+.caixa-resultado-nota { margin: 8px 0; color: #6b7d6f; font-size: .82rem; }
+.caixa-resultado-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.caixa-resultado-bloco {
+  border: 1px solid #e6ddc4; border-radius: 10px;
+  padding: 10px 12px; min-width: 0;
+  background: #fffdf7;
+  display: grid; gap: 4px;
+}
+.caixa-resultado-bloco strong { font-size: .95rem; }
+.caixa-resultado-bloco span { font-size: .88rem; color: #52665a; }
+.caixa-resultado-bloco em { font-style: normal; font-variant-numeric: tabular-nums; font-weight: 600; }
+.caixa-resultado-bloco em.pos { color: #24734b; }
+.caixa-resultado-bloco em.neg { color: #a85b4b; }
+@media (max-width: 420px) {
+  .caixa-resultado-grade { grid-template-columns: 1fr; }
+}
+
 .home-lembretes {
   display: grid;
   gap: var(--home-space-2);

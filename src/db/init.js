@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS categorias (
   tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('receita','despesa')),
   cor VARCHAR(9) NOT NULL DEFAULT '#2e7d32'
 );
+ALTER TABLE categorias ADD COLUMN IF NOT EXISTS sistema BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS sessoes (
   id UUID PRIMARY KEY,
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS transacoes (
   vencimento DATE,
   status VARCHAR(12) NOT NULL DEFAULT 'pago' CHECK (status IN ('pago','pendente','cancelado')),
   forma_pagamento VARCHAR(30) NOT NULL DEFAULT 'dinheiro',
+  caixa VARCHAR(20),
   observacoes TEXT,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
   atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -94,6 +96,9 @@ CREATE TABLE IF NOT EXISTS projetos_fazenda (
 
 ALTER TABLE transacoes
   ADD COLUMN IF NOT EXISTS projeto_id INTEGER REFERENCES projetos_fazenda(id) ON DELETE SET NULL;
+ALTER TABLE transacoes ADD COLUMN IF NOT EXISTS caixa VARCHAR(20);
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS caixa VARCHAR(20);
+CREATE INDEX IF NOT EXISTS idx_trans_caixa ON transacoes(usuario_id, caixa);
 CREATE INDEX IF NOT EXISTS idx_trans_projeto_status ON transacoes(projeto_id, status);
 
 CREATE TABLE IF NOT EXISTS etapas_projeto (
@@ -142,6 +147,7 @@ CREATE TABLE IF NOT EXISTS parcelas_contas (
   paga_em DATE,
   transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
   forma VARCHAR(30) NOT NULL DEFAULT 'dinheiro',
+  caixa VARCHAR(20),
   UNIQUE (conta_id, numero)
 );
 CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas_contas(vencimento);
@@ -368,6 +374,34 @@ CREATE TABLE IF NOT EXISTS historico_silagem (
 ALTER TABLE historico_contas_parcelas ADD COLUMN IF NOT EXISTS detalhes TEXT;
 `;
 
+// Parte 18 — dois caixas: saldo inicial por caixa (mesma data-base do saldo geral)
+const MIGRACAO_CAIXAS = `
+CREATE TABLE IF NOT EXISTS configuracoes_caixas (
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  caixa VARCHAR(20) NOT NULL CHECK (caixa IN ('gado','recorrente')),
+  saldo_inicial NUMERIC(12,2) NOT NULL,
+  data_base DATE NOT NULL,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (usuario_id, caixa)
+);
+-- Parte 18: pares de transferência entre caixas. Excluir uma perna exclui a outra.
+CREATE TABLE IF NOT EXISTS transferencias_caixas (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  transacao_saida_id INTEGER NOT NULL UNIQUE REFERENCES transacoes(id) ON DELETE CASCADE,
+  transacao_entrada_id INTEGER NOT NULL UNIQUE REFERENCES transacoes(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_transferencias_usuario ON transferencias_caixas(usuario_id);
+-- Categorias de caixa (idempotente): sugestão automática, sempre trocável no formulário.
+INSERT INTO categorias (nome,tipo,cor,sistema) VALUES
+  ('Aluguel de casa','receita','#7e57c2',true),
+  ('Rendimento','receita','#26a69a',true),
+  ('Café','receita','#8d6e63',true),
+  ('Milho','receita','#f9a825',true),
+  ('Soja','receita','#43a047',true)
+ON CONFLICT (nome,tipo) DO NOTHING;
+`;
+
 const MIGRACAO_LEITE = `
 ALTER TABLE categorias ADD COLUMN IF NOT EXISTS sistema BOOLEAN NOT NULL DEFAULT false;
 UPDATE categorias SET sistema=true WHERE lower(trim(nome))='leite' AND tipo='receita';
@@ -435,6 +469,7 @@ async function init() {
     await client.query(MIGRACAO_CATEGORIAS);
     await client.query(MIGRACAO_ANIMAIS);
     await client.query(MIGRACAO_LEITE);
+    await client.query(MIGRACAO_CAIXAS);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();

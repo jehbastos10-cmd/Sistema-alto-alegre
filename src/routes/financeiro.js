@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { autenticar } = require('../middleware/auth');
 const { period, date } = require('../validation');
+const { caixaValido, money: vMoney, integer: vInteger } = require('../validation');
 const ExcelJS = require('exceljs');
 const periodo = req => period(req.query);
 const arredondar = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -9,6 +10,7 @@ const saldoInicialValido = v => (typeof v === 'number' || typeof v === 'string')
   Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 9999999999.99 &&
   /^-?\d+(\.\d{1,2})?$/.test(String(v).trim());
 const receitaDoRebanho = `(
+  NOT (t.forma_pagamento = 'transferência' AND t.categoria_id IS NULL) AND (
   t.tipo <> 'receita' OR (
     (
       lower(trim(coalesce(c.nome, ''))) NOT IN ('gado de corte', 'venda de gado')
@@ -28,7 +30,9 @@ const receitaDoRebanho = `(
       WHERE g.usuario_id=t.usuario_id AND g.transacao_id=t.id
     )
   )
-)`;
+))`;
+// Transferências entre caixas (par ligado, sem categoria) não são despesa nem receita.
+const naoTransferencia = "coalesce(t.forma_pagamento,'') <> 'transferência' OR t.categoria_id IS NOT NULL";
 
 const router = express.Router();
 router.use(autenticar);
@@ -40,7 +44,7 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
     const [trans, orc, metas, proj, gado, planos] = await Promise.all([
       pool.query(`SELECT t.data, t.tipo, coalesce(c.nome,'Sem categoria') AS categoria, t.descricao,
                          coalesce(p.titulo,'') AS projeto,
-                         t.valor::float AS valor, t.status, t.vencimento, t.forma_pagamento, t.observacoes
+                         t.valor::float AS valor, t.status, t.vencimento, t.forma_pagamento, t.caixa, t.observacoes
                   FROM transacoes t LEFT JOIN categorias c ON c.id=t.categoria_id
                   LEFT JOIN projetos_fazenda p ON p.id=t.projeto_id AND p.usuario_id=t.usuario_id
                   WHERE t.usuario_id=$1 ORDER BY t.data, t.id`, [uid]),
@@ -87,8 +91,9 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
       { header: 'Projeto', key: 'projeto', width: 30 },
       { header: 'Valor (R$)', key: 'valor', width: 16 }, { header: 'Status', key: 'status', width: 16 },
       { header: 'Vencimento', key: 'vencimento', width: 14 }, { header: 'Forma de pagamento', key: 'forma_pagamento', width: 22 },
+      { header: 'Caixa', key: 'rotulo_caixa', width: 20 },
       { header: 'Observações', key: 'observacoes', width: 40 }
-    ], trans.rows);
+    ], trans.rows.map(r => ({ ...r, rotulo_caixa: r.caixa === 'gado' ? 'Caixa do Gado' : r.caixa === 'recorrente' ? 'Caixa Recorrente' : 'Sem caixa' })));
     const resumoRows = [...porMes.values()].map(r => ({ ...r, Saldo_pago: r.Receitas_pagas - r.Despesas_pagas }));
     add('Resumo mensal', [
       { header: 'Mês', key: 'Mes', width: 14 }, { header: 'Receitas pagas (R$)', key: 'Receitas_pagas', width: 22 },
@@ -275,6 +280,7 @@ router.get('/previsao-caixa', async (req, res) => {
          LEFT JOIN configuracoes_financeiras cf ON cf.usuario_id=$1
          LEFT JOIN transacoes t ON t.usuario_id=$1 AND t.status='pago' AND t.data <= h.data
            AND (cf.data_base IS NULL OR t.data > cf.data_base)
+           AND coalesce(t.forma_pagamento,'') <> 'transferência'
          LEFT JOIN categorias c ON c.id=t.categoria_id
          WHERE t.id IS NULL OR ${receitaDoRebanho}
          GROUP BY h.data, cf.usuario_id, cf.saldo_inicial, cf.data_base`,
@@ -291,6 +297,7 @@ router.get('/previsao-caixa', async (req, res) => {
          CROSS JOIN hoje h
          WHERE t.usuario_id=$1 AND t.status='pendente'
            AND ((t.tipo='despesa' AND t.vencimento IS NULL) OR t.vencimento <= h.data + $2::int)
+           AND coalesce(t.forma_pagamento,'') <> 'transferência'
            AND ${receitaDoRebanho}
          UNION ALL
          SELECT to_char(greatest(p.vencimento,h.data), 'YYYY-MM-DD'),
@@ -323,7 +330,46 @@ router.get('/previsao-caixa', async (req, res) => {
     const saldoConfigurado = saldoResult.rows[0].saldo_configurado;
     const saldoInicial = saldoConfigurado ? Number(saldoResult.rows[0].saldo_inicial) : null;
     const saldoMovimentos = Number(saldoResult.rows[0].saldo_movimentos);
-    const saldoRegistrado = arredondar((saldoInicial || 0) + saldoMovimentos);
+    // Parte 18: a previsão parte dos DOIS caixas. Os saldos por caixa já somam os
+    // lançamentos pagos posteriores à data-base dos caixas; o saldo geral da
+    // previsão conta os mesmos lançamentos a partir da data-base do saldo único,
+    // então soma-se apenas a diferença dos saldos iniciais por caixa para não
+    // contar lançamento antigo duas vezes.
+    let saldoRegistrado = arredondar((saldoInicial || 0) + saldoMovimentos);
+    let caixasInfo = null;
+    try {
+      const { rows: iniciais } = await pool.query(
+        "SELECT caixa, saldo_inicial::float AS valor, to_char(data_base,'YYYY-MM-DD') AS data_base FROM configuracoes_caixas WHERE usuario_id=$1", [uid]);
+      // Parte 18: a previsão sempre parte dos dois caixas, com ou sem saldo inicial.
+      // Sem saldo inicial, usa a data-base mais antiga dos lançamentos (ou 1900) para
+      // somar tudo por caixa; sem contar transferência nem lançamento duas vezes.
+      const temInicial = iniciais.length > 0;
+      const dataBaseCaixas = temInicial ? iniciais[0].data_base : '1900-01-01';
+      const { rows: movCaixas } = await pool.query(
+        `SELECT coalesce(t.caixa,'sem_caixa') AS caixa, t.tipo, sum(t.valor)::float AS total
+         FROM transacoes t
+         WHERE t.usuario_id=$1 AND t.status='pago' AND t.data > $2
+           AND coalesce(t.forma_pagamento,'') <> 'transferência'
+         GROUP BY 1,2`, [uid, dataBaseCaixas]);
+        const porCaixa = { gado: 0, recorrente: 0, sem_caixa: 0 };
+        for (const r of movCaixas) {
+          const sinal = r.tipo === 'receita' ? 1 : -1;
+          porCaixa[r.caixa] = Math.round(((porCaixa[r.caixa] || 0) + sinal * Number(r.total)) * 100) / 100;
+        }
+        for (const i of iniciais) porCaixa[i.caixa] = Math.round((porCaixa[i.caixa] + Number(i.valor)) * 100) / 100;
+        const totalCaixas = arredondar(porCaixa.gado + porCaixa.recorrente + porCaixa.sem_caixa);
+        caixasInfo = {
+          gado: porCaixa.gado, recorrente: porCaixa.recorrente, sem_caixa: porCaixa.sem_caixa,
+          total: totalCaixas, data_base: dataBaseCaixas,
+          saldo_inicial: {
+            gado: iniciais.find(i => i.caixa === 'gado')?.valor ?? null,
+            recorrente: iniciais.find(i => i.caixa === 'recorrente')?.valor ?? null
+          }
+        };
+        // O total dos caixas substitui o saldo único (mesma base: saldo inicial + movimentos).
+        // Lançamentos sem caixa ainda não divididos ficam de fora da projeção até serem classificados.
+        saldoRegistrado = totalCaixas;
+    } catch (e) { console.error('Saldos de caixas na previsão:', e.code || e.message); }
     const fim = new Date(`${hoje}T00:00:00Z`);
     fim.setUTCDate(fim.getUTCDate() + horizonte);
     const dataFim = fim.toISOString().slice(0, 10);
@@ -387,6 +433,7 @@ router.get('/previsao-caixa', async (req, res) => {
         data_base: saldoResult.rows[0].saldo_data_base
       },
       saldo_registrado: saldoRegistrado,
+      caixas: caixasInfo,
       entradas_previstas: entradasPrevistas,
       saidas_previstas: saidasPrevistas,
       saldo_projetado: arredondar(saldoRegistrado + entradasPrevistas - saidasPrevistas),
@@ -399,6 +446,193 @@ router.get('/previsao-caixa', async (req, res) => {
   } catch (e) {
     if (!e.status) console.error('Falha na previsão de caixa:', e.code || e.message);
     res.status(e.status || 500).json({ erro: 'Erro ao calcular a previsão de caixa.' });
+  }
+});
+
+// POST /api/caixas/transferir — move dinheiro entre caixas sem virar receita nem despesa.
+// Gera um PAR LIGADO (saída + entrada); o total geral não muda e nada entra em Despesas/Receitas.
+// Excluir uma das pernas exclui a outra automaticamente.
+router.post('/caixas/transferir', async (req, res, next) => {
+  const b = req.body || {};
+  if (!caixaValido(b.caixa_origem) || !caixaValido(b.caixa_destino) || b.caixa_origem === b.caixa_destino)
+    return res.status(400).json({ erro: 'Informe caixas de origem e destino diferentes.' });
+  if (!vMoney(b.valor)) return res.status(400).json({ erro: 'Informe um valor válido.' });
+  if (!date(b.data)) return res.status(400).json({ erro: 'Informe uma data válida.' });
+  if (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000))
+    return res.status(400).json({ erro: 'Observação inválida.' });
+  const uid = req.usuario.id;
+  const nomeCaixa = c => c === 'gado' ? 'Caixa do Gado' : 'Caixa Recorrente';
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const descricao = `Transferência ${nomeCaixa(b.caixa_origem)} → ${nomeCaixa(b.caixa_destino)}`;
+    const { rows: [origem] } = await client.query(
+      `INSERT INTO transacoes (usuario_id,tipo,descricao,valor,data,status,forma_pagamento,caixa,observacoes)
+       VALUES ($1,'despesa',$2,$3,$4,'pago','transferência',$5,$6) RETURNING *`,
+      [uid, descricao, Number(b.valor), b.data, b.caixa_origem, b.observacoes || null]);
+    const { rows: [destino] } = await client.query(
+      `INSERT INTO transacoes (usuario_id,tipo,descricao,valor,data,status,forma_pagamento,caixa,observacoes)
+       VALUES ($1,'receita',$2,$3,$4,'pago','transferência',$5,$6) RETURNING *`,
+      [uid, descricao, Number(b.valor), b.data, b.caixa_destino, b.observacoes || null]);
+    await client.query(
+      'INSERT INTO transferencias_caixas (usuario_id,transacao_saida_id,transacao_entrada_id) VALUES ($1,$2,$3)',
+      [uid, origem.id, destino.id]);
+    await client.query('COMMIT');
+    res.status(201).json({ ok: true, origem, destino });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (!e.status) console.error('Falha na transferência:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao transferir entre caixas.' });
+  } finally { client.release(); }
+});
+
+// GET /api/caixas/resultado?ano=&mes= — resultado de cada caixa no período escolhido.
+// Entradas/despesas/lucro seguem o período; saldo atual é o saldo de hoje (não muda com o mês).
+// Transferência entre caixas não é entrada, despesa nem lucro; só muda o saldo atual.
+router.get('/caixas/resultado', async (req, res) => {
+  try {
+    const { ano, mes, de, ate } = period(req.query);
+    const uid = req.usuario.id;
+    const semTransferencia = "coalesce(forma_pagamento,'') <> 'transferência' OR categoria_id IS NOT NULL";
+    const [porCaixaPeriodo, iniciaisRows] = await Promise.all([
+      pool.query(
+        `SELECT coalesce(t.caixa,'sem_caixa') AS caixa, t.tipo, sum(t.valor)::float AS total
+         FROM transacoes t
+         WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
+           AND ${semTransferencia}
+         GROUP BY 1,2`, [uid, de, ate]),
+      pool.query(
+        "SELECT caixa, saldo_inicial::float AS valor, to_char(data_base,'YYYY-MM-DD') AS data_base FROM configuracoes_caixas WHERE usuario_id=$1", [uid])
+    ]);
+    const dataBase = iniciaisRows.rows[0]?.data_base || null;
+    const { rows: saldosRows } = await pool.query(
+      `SELECT coalesce(t.caixa,'sem_caixa') AS caixa, t.tipo, sum(t.valor)::float AS total
+       FROM transacoes t
+       WHERE t.usuario_id=$1 AND t.status='pago' AND (${dataBase ? 't.data > $2' : 'true'})
+       GROUP BY 1,2`, dataBase ? [uid, dataBase] : [uid]);
+    const acumular = (rows, alvo) => {
+      for (const r of rows) {
+        const sinal = r.tipo === 'receita' ? 1 : -1;
+        alvo[r.caixa] = alvo[r.caixa] || { entradas: 0, despesas: 0 };
+        alvo[r.caixa][r.tipo === 'receita' ? 'entradas' : 'despesas'] =
+          Math.round((alvo[r.caixa][r.tipo === 'receita' ? 'entradas' : 'despesas'] + Number(r.total)) * 100) / 100;
+      }
+    };
+    const periodo = {}, historicototal = {};
+    acumular(porCaixaPeriodo.rows, periodo);
+    acumular(saldosRows, historicototal);
+    const iniciais = { gado: 0, recorrente: 0 };
+    for (const i of iniciaisRows.rows) iniciais[i.caixa] = Number(i.valor);
+    const montar = caixa => {
+      const p = periodo[caixa] || { entradas: 0, despesas: 0 };
+      const h = historicototal[caixa] || { entradas: 0, despesas: 0 };
+      const saldoAtual = Math.round((iniciais[caixa] + h.entradas - h.despesas) * 100) / 100;
+      return {
+        entradas: p.entradas, despesas: p.despesas,
+        lucro: Math.round((p.entradas - p.despesas) * 100) / 100,
+        saldo_atual: saldoAtual
+      };
+    };
+    const semCaixaP = periodo.sem_caixa || { entradas: 0, despesas: 0 };
+    const semCaixaH = historicototal.sem_caixa || { entradas: 0, despesas: 0 };
+    const totalPeriodo = {
+      entradas: Math.round(((periodo.gado?.entradas || 0) + (periodo.recorrente?.entradas || 0) + semCaixaP.entradas) * 100) / 100,
+      despesas: Math.round(((periodo.gado?.despesas || 0) + (periodo.recorrente?.despesas || 0) + semCaixaP.despesas) * 100) / 100
+    };
+    res.json({
+      periodo: { ano, mes, de, ate },
+      gado: montar('gado'),
+      recorrente: montar('recorrente'),
+      sem_caixa: {
+        entradas: semCaixaP.entradas, despesas: semCaixaP.despesas,
+        lucro: Math.round((semCaixaP.entradas - semCaixaP.despesas) * 100) / 100,
+        saldo_atual: Math.round((semCaixaH.entradas - semCaixaH.despesas) * 100) / 100
+      },
+      total: {
+        entradas: totalPeriodo.entradas, despesas: totalPeriodo.despesas,
+        lucro: Math.round((totalPeriodo.entradas - totalPeriodo.despesas) * 100) / 100,
+        saldo_atual: Math.round((iniciais.gado + iniciais.recorrente
+          + (historicototal.gado?.entradas || 0) - (historicototal.gado?.despesas || 0)
+          + (historicototal.recorrente?.entradas || 0) - (historicototal.recorrente?.despesas || 0)
+          + semCaixaH.entradas - semCaixaH.despesas) * 100) / 100
+      }
+    });
+  } catch (e) {
+    if (!e.status) console.error('Falha no resultado por caixa:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao calcular o resultado por caixa.' });
+  }
+});
+
+// GET /api/caixas/saldos — saldo do Caixa do Gado, do Caixa Recorrente e o total geral.
+// Considera o saldo inicial por caixa (mesma data-base) e transações pagas posteriores à data-base.
+router.get('/caixas/saldos', async (req, res) => {
+  try {
+    const uid = req.usuario.id;
+    const { rows: [cfg] } = await pool.query(
+      `SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS hoje`);
+    const hoje = cfg.hoje;
+    const { rows: iniciais } = await pool.query(
+      "SELECT caixa, saldo_inicial::float AS valor, to_char(data_base, 'YYYY-MM-DD') AS data_base FROM configuracoes_caixas WHERE usuario_id=$1", [uid]);
+    const dataBase = iniciais[0]?.data_base || null;
+    const { rows: porCaixa } = await pool.query(
+      `SELECT coalesce(t.caixa,'sem_caixa') AS caixa, t.tipo, sum(t.valor)::float AS total
+       FROM transacoes t
+       WHERE t.usuario_id=$1 AND t.status='pago' AND (${dataBase ? 't.data > $2' : 'true'})
+       GROUP BY 1,2`, dataBase ? [uid, dataBase] : [uid]);
+    const saldos = { gado: 0, recorrente: 0, sem_caixa: 0 };
+    for (const r of porCaixa) {
+      const sinal = r.tipo === 'receita' ? 1 : -1;
+      saldos[r.caixa] = Math.round(((saldos[r.caixa] || 0) + sinal * Number(r.total)) * 100) / 100;
+    }
+    for (const ini of iniciais) saldos[ini.caixa] = Math.round((saldos[ini.caixa] + Number(ini.valor)) * 100) / 100;
+    // O total geral inclui o que ainda está sem caixa (lançamentos antigos não classificados).
+    const total = Math.round((saldos.gado + saldos.recorrente + saldos.sem_caixa) * 100) / 100;
+    res.json({
+      hoje,
+      data_base: dataBase,
+      saldo_inicial: {
+        gado: iniciais.find(i => i.caixa === 'gado')?.valor ?? null,
+        recorrente: iniciais.find(i => i.caixa === 'recorrente')?.valor ?? null,
+        data_base: dataBase
+      },
+      gado: saldos.gado,
+      recorrente: saldos.recorrente,
+      sem_caixa: saldos.sem_caixa,
+      total
+    });
+  } catch (e) {
+    if (!e.status) console.error('Falha nos saldos por caixa:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao calcular saldos dos caixas.' });
+  }
+});
+
+// PUT /api/caixas/saldos-iniciais — saldo inicial por caixa (mesma data-base para os dois).
+router.put('/caixas/saldos-iniciais', async (req, res) => {
+  const b = req.body || {};
+  const valido = x => (typeof x === 'number' || typeof x === 'string') &&
+    Number.isFinite(Number(x)) && Math.abs(Number(x)) <= 9999999999.99 &&
+    /^-?\d+(\.\d{1,2})?$/.test(String(x).trim());
+  if (!valido(b.gado) || !valido(b.recorrente) || !date(b.data_base))
+    return res.status(400).json({ erro: 'Informe saldos iniciais dos dois caixas e uma data-base válida.' });
+  try {
+    const { rows: [hoje] } = await pool.query("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS data");
+    if (b.data_base > hoje.data)
+      return res.status(400).json({ erro: 'A data-base não pode estar no futuro.' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const [caixa, valor] of [['gado', Number(b.gado)], ['recorrente', Number(b.recorrente)]])
+        await client.query(
+          `INSERT INTO configuracoes_caixas (usuario_id,caixa,saldo_inicial,data_base) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (usuario_id,caixa) DO UPDATE SET saldo_inicial=EXCLUDED.saldo_inicial, data_base=EXCLUDED.data_base, atualizado_em=now()`,
+          [req.usuario.id, caixa, valor, b.data_base]);
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+    finally { client.release(); }
+    res.json({ ok: true, gado: Number(b.gado), recorrente: Number(b.recorrente), data_base: b.data_base });
+  } catch (e) {
+    if (!e.status) console.error('Falha ao salvar saldos iniciais:', e.code || e.message);
+    res.status(e.status || 500).json({ erro: 'Erro ao salvar os saldos iniciais.' });
   }
 });
 
@@ -455,7 +689,8 @@ router.get('/dashboard', async (req, res) => {
       `SELECT
          coalesce(sum(valor),0)::float AS pagar,
          count(*)::int AS qtd
-       FROM transacoes WHERE usuario_id=$1 AND tipo='despesa' AND status='pendente' AND (vencimento IS NULL OR vencimento <= $2::date)`, [uid, ate]);
+       FROM transacoes WHERE usuario_id=$1 AND tipo='despesa' AND status='pendente' AND (vencimento IS NULL OR vencimento <= $2::date)
+         AND coalesce(forma_pagamento,'') <> 'transferência'`, [uid, ate]);
     // Parcelas de contas a pagar em aberto não viram transação até serem pagas: somam na pendência.
     const { rows: parc } = await pool.query(
       `SELECT coalesce(sum(p.valor),0)::float AS pagar, count(*)::int AS qtd
@@ -469,6 +704,7 @@ router.get('/dashboard', async (req, res) => {
       `SELECT t.*, c.nome AS categoria_nome FROM transacoes t
        LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pendente' AND (t.vencimento IS NULL OR t.vencimento <= $2::date)
+         AND coalesce(t.forma_pagamento,'') <> 'transferência'
        ORDER BY t.vencimento NULLS LAST, t.data ASC LIMIT 8`, [uid, ate]);
     const { rows: proximasParcelas } = await pool.query(
       `SELECT p.vencimento AS data, p.vencimento, p.valor::float AS valor,
@@ -507,6 +743,7 @@ router.get('/dashboard', async (req, res) => {
       `SELECT coalesce(c.nome,'Sem categoria') AS nome, c.cor, sum(t.valor)::float AS total
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pago' AND t.data BETWEEN $2 AND $3
+         AND ${naoTransferencia}
        GROUP BY c.nome, c.cor ORDER BY total DESC`, [uid, de, ate]);
 
     // Resumo do Leite pelos lançamentos financeiros do período. Usa o primeiro
@@ -566,9 +803,10 @@ router.get('/relatorios', async (req, res) => {
       params.push(Number(req.query.categoria));
     }
     const { rows } = await pool.query(
-      `SELECT t.data, t.tipo, c.nome AS categoria, t.descricao, t.valor::float, t.status, t.forma_pagamento
+      `SELECT t.data, t.tipo, c.nome AS categoria, t.descricao, t.valor::float, t.status, t.forma_pagamento, t.caixa
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
        WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3${filtroCat}
+         AND ${naoTransferencia}
        ORDER BY t.data, t.tipo DESC`, params);
 
     const resumo = { receitas: 0, despesas: 0 };
@@ -585,8 +823,9 @@ router.get('/relatorios', async (req, res) => {
 
     if (req.query.formato === 'csv') {
       const esc = v => `"${String(/^[=+@\-\t\r]/.test(String(v ?? '')) ? "'" + v : (v ?? '')).replace(/"/g, '""')}"`;
-      let csv = '\ufeffData;Tipo;Categoria;Descrição;Valor;Status;Forma de pagamento\n';
-      for (const r of rows) csv += [r.data, r.tipo, r.categoria, r.descricao, String(r.valor).replace('.', ','), r.status, r.forma_pagamento].map(esc).join(';') + '\n';
+      let csv = '\ufeffData;Tipo;Categoria;Descrição;Valor;Status;Forma de pagamento;Caixa\n';
+      const rotuloCaixa = x => x === 'gado' ? 'Caixa do Gado' : x === 'recorrente' ? 'Caixa Recorrente' : '';
+      for (const r of rows) csv += [r.data, r.tipo, r.categoria, r.descricao, String(r.valor).replace('.', ','), r.status, r.forma_pagamento, rotuloCaixa(r.caixa)].map(esc).join(';') + '\n';
       csv += `\n"RESUMO";;;;"Receitas";${String(resumo.receitas).replace('.', ',')}\n`;
       csv += `"PERÍODO ${de} a ${ate}";;;;"Despesas";${String(resumo.despesas).replace('.', ',')}\n`;
       csv += `;;;;"Saldo";${String(arredondar(resumo.receitas - resumo.despesas)).replace('.', ',')}\n`;
@@ -611,6 +850,7 @@ router.get('/resultados', async (req, res) => {
     const { rows } = await pool.query(
       `SELECT to_char(date_trunc('month', data),'YYYY-MM') AS mes, tipo, sum(valor)::float AS total
        FROM transacoes WHERE usuario_id=$1 AND status='pago' AND data BETWEEN $2 AND $3
+         AND (coalesce(forma_pagamento,'') <> 'transferência' OR categoria_id IS NOT NULL)
        GROUP BY 1,2 ORDER BY 1`, [uid, `${ano - 1}-01-01`, `${ano}-12-31`]);
     const meses = {};
     for (const r of rows) {

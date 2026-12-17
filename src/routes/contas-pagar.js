@@ -35,7 +35,7 @@ router.get('/', async (req, res) => {
             min(p.vencimento) FILTER (WHERE NOT p.paga) AS proximo_vencimento,
             json_agg(json_build_object('id',p.id,'numero',p.numero,'valor',p.valor::float,'valor_original',p.valor_original::float,
               'saldo',p.saldo::float,'pago_acumulado',p.pago_acumulado::float,'observacao',p.observacao,
-              'abatimento_origem',p.abatimento_origem,'vencimento',p.vencimento,'paga',p.paga,'paga_em',p.paga_em,'forma',p.forma,'transacao_id',p.transacao_id)
+              'abatimento_origem',p.abatimento_origem,'vencimento',p.vencimento,'paga',p.paga,'paga_em',p.paga_em,'forma',p.forma,'caixa',p.caixa,'transacao_id',p.transacao_id)
               ORDER BY p.numero) AS parcelas
      FROM contas_pagar cp
      JOIN parcelas_contas p ON p.conta_id = cp.id
@@ -73,6 +73,8 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ erro: 'Observação da conta inválida.' });
   if (b.forma && !v.formaPagamento(b.forma))
     return res.status(400).json({ erro: 'Forma de pagamento inválida.' });
+  if (b.caixa !== undefined && b.caixa !== null && b.caixa !== '' && !v.caixaValido(b.caixa))
+    return res.status(400).json({ erro: 'Caixa inválido.' });
   const total = Number(b.valor_total);
   const base = Math.floor(total * 100 / nParcelas) / 100; // parcela sem centavos quebrados
   const resto = Math.round((total - base * nParcelas) * 100) / 100;
@@ -87,8 +89,8 @@ router.post('/', async (req, res) => {
       const valor = i === nParcelas ? Math.round((base + resto) * 100) / 100 : base;
       const venc = new Date(Date.UTC(primeiro.getUTCFullYear(), primeiro.getUTCMonth() + i - 1, primeiro.getUTCDate()));
       await client.query(
-        'INSERT INTO parcelas_contas (conta_id,numero,valor,valor_original,saldo,pago_acumulado,vencimento,forma) VALUES ($1,$2,$3,$3,$3,0,$4,$5)',
-        [conta.id, i, valor, venc.toISOString().slice(0, 10), b.forma || 'dinheiro']);
+        'INSERT INTO parcelas_contas (conta_id,numero,valor,valor_original,saldo,pago_acumulado,vencimento,forma,caixa) VALUES ($1,$2,$3,$3,$3,0,$4,$5,$6)',
+        [conta.id, i, valor, venc.toISOString().slice(0, 10), b.forma || 'dinheiro', b.caixa || null]);
     }
     await client.query('COMMIT');
     res.status(201).json(conta);
@@ -98,7 +100,7 @@ router.post('/', async (req, res) => {
 
 async function snapshotParcelas(client, contaId) {
   const { rows } = await client.query(
-    `SELECT id,numero,valor,valor_original,saldo,pago_acumulado,vencimento,paga,paga_em,forma,transacao_id,observacao,abatimento_origem
+    `SELECT id,numero,valor,valor_original,saldo,pago_acumulado,vencimento,paga,paga_em,forma,caixa,transacao_id,observacao,abatimento_origem
      FROM parcelas_contas WHERE conta_id=$1 ORDER BY numero`, [contaId]);
   return JSON.stringify(rows);
 }
@@ -251,6 +253,9 @@ router.patch('/parcela/:id/pagar', async (req, res) => {
   const b = req.body || {};
   if (b.forma && !v.formaPagamento(b.forma))
     return res.status(400).json({ erro: 'Forma de pagamento inválida.' });
+  if (b.caixa !== undefined && b.caixa !== null && b.caixa !== '' && !v.caixaValido(b.caixa))
+    return res.status(400).json({ erro: 'Escolha de qual caixa saiu o pagamento.' });
+  const caixaPgto = b.caixa || null;
   const valorInformado = b.valor === undefined || b.valor === null ? null : Number(b.valor);
   const client = await pool.connect();
   try {
@@ -289,8 +294,8 @@ router.patch('/parcela/:id/pagar', async (req, res) => {
         const novoSaldo = Math.round((base - aplicar) * 100) / 100;
         await client.query(
           `UPDATE parcelas_contas SET valor=$1,valor_original=COALESCE(valor_original,$1),saldo=$1,pago_acumulado=0,paga=$2,paga_em=$3,
-           forma=$4,transacao_id=NULL,abatimento_origem=$5 WHERE id=$6`,
-          [novoSaldo, novoSaldo <= 0, novoSaldo <= 0 ? pagaEm : null, b.forma || q.forma, true, q.id]);
+           forma=$4,caixa=$5,transacao_id=NULL,abatimento_origem=$6 WHERE id=$7`,
+          [novoSaldo, novoSaldo <= 0, novoSaldo <= 0 ? pagaEm : null, b.forma || q.forma, caixaPgto, true, q.id]);
         restante = Math.round((restante - aplicar) * 100) / 100;
         transacoesPagas.push({ parcela:q.numero, aplicado:aplicar, paga:novoSaldo<=0, abatimento:true });
         continue;
@@ -307,33 +312,33 @@ router.patch('/parcela/:id/pagar', async (req, res) => {
         if (q.numero === p.numero) {
           const descricao = p.parcelas > 1 ? `${p.titulo} — parcela ${p.numero}/${p.parcelas}` : p.titulo;
           if (transacaoId) {
-            await client.query(`UPDATE transacoes SET valor=$1, data=$2, vencimento=$3, forma_pagamento=$4, observacoes=$5, atualizado_em=now()
-                                WHERE id=$6 AND usuario_id=$7`, [pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,p.local?`Local: ${p.local}`:null,transacaoId,req.usuario.id]);
+            await client.query(`UPDATE transacoes SET valor=$1, data=$2, vencimento=$3, forma_pagamento=$4, caixa=$5, observacoes=$6, atualizado_em=now()
+                                WHERE id=$7 AND usuario_id=$8`, [pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,caixaPgto,p.local?`Local: ${p.local}`:null,transacaoId,req.usuario.id]);
           } else {
             const { rows:[transacao] } = await client.query(
-              `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,observacoes)
-               VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8) RETURNING id`,
-              [req.usuario.id,cat[0].id,descricao,pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,p.local?`Local: ${p.local}`:null]);
+              `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,caixa,observacoes)
+               VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8,$9) RETURNING id`,
+              [req.usuario.id,cat[0].id,descricao,pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,caixaPgto,p.local?`Local: ${p.local}`:null]);
             transacaoId=transacao.id;
           }
         }
       } else if (q.numero === p.numero) {
         const descricao = p.parcelas > 1 ? `${p.titulo} — parcela ${p.numero}/${p.parcelas} (pagamento parcial)` : `${p.titulo} (pagamento parcial)`;
         if (transacaoId) {
-          await client.query(`UPDATE transacoes SET valor=$1, data=$2, vencimento=$3, forma_pagamento=$4, observacoes=$5, atualizado_em=now()
-                              WHERE id=$6 AND usuario_id=$7`, [pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,p.local?`Local: ${p.local}`:null,transacaoId,req.usuario.id]);
+          await client.query(`UPDATE transacoes SET valor=$1, data=$2, vencimento=$3, forma_pagamento=$4, caixa=$5, observacoes=$6, atualizado_em=now()
+                              WHERE id=$7 AND usuario_id=$8`, [pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,caixaPgto,p.local?`Local: ${p.local}`:null,transacaoId,req.usuario.id]);
         } else {
           const { rows:[transacao] } = await client.query(
-            `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,observacoes)
-             VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8) RETURNING id`,
-            [req.usuario.id,cat[0].id,descricao,pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,p.local?`Local: ${p.local}`:null]);
+            `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,caixa,observacoes)
+             VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8,$9) RETURNING id`,
+            [req.usuario.id,cat[0].id,descricao,pagoAcumulado,pagaEm,q.vencimento,b.forma||q.forma,caixaPgto,p.local?`Local: ${p.local}`:null]);
           transacaoId=transacao.id;
         }
       }
       await client.query(
-        `UPDATE parcelas_contas SET paga=$1,paga_em=$2,forma=$3,transacao_id=$4,pago_acumulado=$5,saldo=$6,
-         abatimento_origem=$7 WHERE id=$8`,
-        [estaPaga,pagaEm,b.forma||q.forma,transacaoId,pagoAcumulado,novoSaldo,q.numero>p.numero?aplicar>0:false,q.id]);
+        `UPDATE parcelas_contas SET paga=$1,paga_em=$2,forma=$3,transacao_id=$4,pago_acumulado=$5,saldo=$6,caixa=$7,
+         abatimento_origem=$8 WHERE id=$9`,
+        [estaPaga,pagaEm,b.forma||q.forma,transacaoId,pagoAcumulado,novoSaldo,caixaPgto,q.numero>p.numero?aplicar>0:false,q.id]);
       restante = Math.round((restante-aplicar)*100)/100;
       transacoesPagas.push({ parcela:q.numero, aplicado:aplicar, paga:estaPaga });
     }

@@ -203,7 +203,7 @@ router.post('/projetadas/:id/realizar', async (req,res) => {
     await client.query('BEGIN');
     const { rows: [p] } = await client.query('SELECT * FROM despesas_projetadas WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id,req.usuario.id]);
     if (!p) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Projeção não encontrada.' }); }
-    const { rows: [t] } = await client.query("INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento) VALUES ($1,'despesa',$2,$3,$4,CURRENT_DATE,$5,'pago','dinheiro') RETURNING *", [req.usuario.id,p.categoria_id,p.descricao,p.valor,p.data_prevista]);
+    const { rows: [t] } = await client.query("INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,caixa) VALUES ($1,'despesa',$2,$3,$4,CURRENT_DATE,$5,'pago','dinheiro',$6) RETURNING *", [req.usuario.id,p.categoria_id,p.descricao,p.valor,p.data_prevista,req.body?.caixa || null]);
     await client.query('DELETE FROM despesas_projetadas WHERE id=$1', [p.id]);
     await client.query('COMMIT'); res.status(201).json(t);
   } catch(e) { await client.query('ROLLBACK'); throw e; }

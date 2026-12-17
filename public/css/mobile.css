@@ -801,3 +801,291 @@
   body [hidden],
   body .pagina [hidden] { display: none !important; }
 }
+
+/* Parte 20 — consolidacao final para telas estreitas. */
+@media (max-width: 600px) {
+  html,
+  body,
+  #app,
+  .app,
+  .principal,
+  .pagina.ativo {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+  .principal { padding: 0 12px calc(108px + env(safe-area-inset-bottom)) !important; }
+  .topo,
+  body[data-pagina="home"] .topo {
+    top: 0 !important;
+    width: calc(100% + 24px);
+    max-width: none;
+    min-height: 58px;
+    max-height: none;
+    margin: 0 -12px;
+    padding: 6px 10px !important;
+    grid-template-columns: 44px minmax(0, 1fr) 144px !important;
+    gap: 4px;
+  }
+  #titulo-pagina,
+  body[data-pagina="home"] #titulo-pagina {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #titulo-pagina span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .home-periodo,
+  body[data-pagina="home"] .home-periodo { width: 144px; min-width: 0; }
+  #home-periodo-rotulo {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    line-height: 1.1;
+    text-align: center;
+    white-space: normal;
+  }
+  .home-mobile-intro { gap: 10px; padding: 5px 0 2px; }
+  .home-mobile-intro .home-boas-vindas strong { font-size: .9rem; line-height: 1.25; }
+  .home-mobile-intro .home-boas-vindas span { font-size: .74rem; line-height: 1.25; }
+  #pagina-home .home-caixas,
+  #pagina-dashboard #caixas-resultado .caixa-resultado-grade { grid-template-columns: minmax(0, 1fr) !important; }
+  #app:not([hidden]) > .mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .mobile-nav-item { min-width: 0; }
+  .mobile-nav-item span { font-size: .62rem !important; text-overflow: clip; }
+  .mobile-nav-menu #mobile-nav-page {
+    max-width: 100%;
+    overflow: visible;
+    font-size: .52rem;
+    line-height: 1.05;
+    text-align: center;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .caixa-resultado-bloco,
+  .home-caixa-card,
+  .kpi-card,
+  .grafico-card,
+  .tabela-card { min-width: 0; max-width: 100%; }
+  .grafico-card { overflow: hidden; }
+  .grafico-card canvas { display: block; max-width: 100% !important; }
+  dialog:not(.modal-pasto)[open] { max-width: calc(100vw - 20px); }
+  dialog:not(.modal-pasto) > form { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  dialog:not(.modal-pasto) .modal-acoes { position: static; flex: 0 0 auto; }
+  #btn-logout { min-height: 44px; }
+
+  .topo.periodo-aberto,
+  body[data-pagina="home"] .topo.periodo-aberto { overflow: visible !important; }
+  .topo.periodo-aberto .filtros-periodo,
+  body[data-pagina="home"] .topo.periodo-aberto .filtros-periodo {
+    position: absolute;
+    z-index: 80;
+    top: calc(100% + 6px) !important;
+    right: 8px;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(92px, .7fr);
+    gap: 8px;
+    width: min(calc(100vw - 24px), 320px);
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #d2dfd3;
+    border-radius: 12px;
+    background: #fffefa;
+    box-shadow: 0 10px 28px rgba(15,41,27,.24);
+  }
+  /* O foco também mantém o painel acessível em navegadores touch que não
+     preservam a classe aberta durante o clique no botão do período. */
+  body[data-pagina="home"] .topo:has(#home-periodo-abrir:focus) .filtros-periodo {
+    display: grid !important;
+    position: absolute;
+    z-index: 80;
+    top: calc(100% + 6px);
+    right: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(92px, .7fr);
+    gap: 8px;
+    width: min(calc(100vw - 24px), 320px);
+    padding: 10px;
+    border: 1px solid #d2dfd3;
+    border-radius: 12px;
+    background: #fffefa;
+    box-shadow: 0 10px 28px rgba(15,41,27,.24);
+  }
+  .topo.periodo-aberto .filtros-periodo select {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: 1px solid #b9cbbb;
+    border-radius: 9px;
+    background: #fff;
+    color: #1b4332;
+    font-size: .88rem;
+  }
+
+  .principal { padding-bottom: calc(148px + env(safe-area-inset-bottom)) !important; }
+  #modal-trans-wizard > form {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+    scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  #modal-trans-wizard .trans-wizard-acoes {
+    position: sticky !important;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -20px;
+    padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e4eae2;
+    background: #fffefa;
+  }
+
+  .sub-abas {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+    overflow: visible !important;
+    padding-bottom: 0;
+  }
+  .sub-abas button {
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 7px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  #pagina-planejamento .sub-abas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+
+  #pagina-transacoes .transacao-card-acoes { justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+  #pagina-transacoes .transacao-card-acoes button {
+    width: auto !important;
+    min-width: 88px;
+    min-height: 48px;
+    height: 48px;
+    padding: 0 11px;
+    border: 1px solid #b8cbbc;
+    border-radius: 10px;
+    background: #fff;
+    color: #1b4332;
+    font-size: .8rem;
+    font-weight: 700;
+  }
+  #pagina-transacoes .transacao-card-acoes button span:last-child { display: inline !important; }
+
+  #veu-mobile { z-index: 45; touch-action: manipulation; }
+  #sidebar.aberto { z-index: 50; }
+}
+
+/* Parte 21 — Home e Dashboard com hierarquia comum em 390px. */
+@media (max-width: 600px) {
+  #pagina-home { gap: 12px !important; padding-bottom: 12px !important; }
+  #pagina-home .home-mobile-intro { align-items: center; gap: 8px; padding: 0 2px; }
+  #pagina-home .home-mobile-intro .home-boas-vindas { min-width: 0; }
+  #pagina-home .home-mobile-intro .home-boas-vindas span { display: none; }
+  #pagina-home .home-fab { flex: 0 0 auto; margin: 0 0 0 auto; min-height: 42px; }
+  #home-periodo-abrir { min-height: 44px; padding: 7px 8px !important; }
+
+  #pagina-home .home-saldo-card {
+    gap: 10px !important; padding: 13px !important; border-left-width: 3px !important;
+    border-radius: 16px !important; background: #fff !important;
+    box-shadow: 0 3px 12px rgba(27,67,50,.07) !important;
+  }
+  #pagina-home .home-financeiro-topo,
+  #pagina-home .home-saldo-detalhes,
+  #pagina-home .home-proporcao { display: none !important; }
+  #pagina-home .home-resumo-metrica-linha { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  #pagina-home .home-resumo-metrica-linha > span { display: grid; min-width: 0; gap: 4px; padding: 8px 7px; border-radius: 11px; background: #f5f7f3; }
+  #pagina-home .home-resumo-metrica-linha small { color: #647267; font-size: .68rem; line-height: 1.15; }
+  #pagina-home .home-resumo-metrica-linha strong { color: #304236; font-size: .88rem; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #pagina-home .home-resumo-metrica-linha .home-mes-lucro { background: #eaf4ec; }
+  #pagina-home .home-resumo-metrica-linha .home-mes-lucro strong { color: #24734b; font-size: 1rem; font-weight: 800; }
+  #pagina-home .home-resumo-metrica-linha .home-mes-lucro strong.negativo { color: #a64e49; }
+
+  #pagina-home .home-caixas { grid-template-columns: minmax(0,1fr) !important; gap: 10px !important; }
+  #pagina-home .home-saldo-card { order: 1; }
+  #pagina-home .home-caixas { order: 2; }
+  #pagina-home .home-sem-caixa-aviso { order: 3; }
+  #pagina-home .home-cartoes { order: 4; }
+  #pagina-home .home-lembretes { order: 5; }
+  #pagina-home .home-ultimos { order: 6; }
+  #pagina-home .home-caixa-card { padding: 13px !important; border: 1px solid #e1e7df !important; border-radius: 16px !important; background: #fff !important; box-shadow: 0 3px 12px rgba(27,67,50,.07) !important; }
+  #pagina-home .home-caixa-card header { align-items: center; margin: 0 0 10px; }
+  #pagina-home .home-caixa-card header h3 { color: #34483a; font-size: .9rem; font-weight: 700; }
+  #pagina-home .home-caixa-card header small { padding: 4px 7px; border-radius: 99px; background: #f3f5f1; color: #657166; font-size: .65rem; }
+  #pagina-home .home-caixa-linhas { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  #pagina-home .home-caixa-linhas > div { display: grid; min-width: 0; gap: 4px; }
+  #pagina-home .home-caixa-linhas dt { color: #68766b; font-size: .66rem; line-height: 1.1; }
+  #pagina-home .home-caixa-linhas dd { color: #36473a; font-size: .78rem; line-height: 1.2; text-align: left; }
+  #pagina-home .home-caixa-linhas > div:nth-child(1) dd { color: #24734b; }
+  #pagina-home .home-caixa-linhas > div:nth-child(2) dd { color: #a85b4b; }
+  #pagina-home .home-caixa-linhas > div:nth-child(3) dd { color: #24734b; }
+  #pagina-home .home-caixa-linhas > div:nth-child(3) dd.negativo { color: #a64e49; }
+  #pagina-home .home-caixa-linhas > div:nth-child(4) { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; padding-top: 8px; border-top: 1px solid #edf0eb; }
+  #pagina-home .home-caixa-linhas > div:nth-child(4) dt { font-size: .72rem; }
+  #pagina-home .home-caixa-linhas > div:nth-child(4) dd { color: #26392d; font-size: 1.24rem; font-weight: 800; }
+  #pagina-home .home-caixa-nota { display: none; }
+  #pagina-home .home-sem-caixa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border: 1px solid #e7e5d8; border-radius: 12px; background: #faf9f4; color: #677066; font-size: .7rem; }
+  #pagina-home .home-sem-caixa-aviso[hidden] { display: none !important; }
+  #pagina-home .home-sem-caixa-aviso strong { color: #4f5d51; font-size: .78rem; }
+
+  #pagina-home .home-cartoes { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  #pagina-home .home-cartao { min-height: 86px; gap: 6px; padding: 11px; border-radius: 15px; box-shadow: 0 3px 10px rgba(27,67,50,.06); }
+  #pagina-home .home-cartao--leite { grid-column: 1 / -1; min-height: 74px; grid-template-columns: 34px minmax(0,1fr); align-items: center; }
+  #pagina-home .home-cartao--leite .home-cartao-topo { grid-row: 1; }
+  #pagina-home .home-cartao--leite .home-cartao-icone { width: 32px; height: 32px; }
+  #pagina-home .home-cartao--leite .home-cartao-seta { display: none; }
+  #pagina-home .home-cartao--leite .home-cartao-conteudo { grid-column: 2; grid-row: 1; }
+  #pagina-home .home-cartao-icone { width: 32px; height: 32px; flex-basis: 32px; }
+  #pagina-home .home-cartao-valor { flex-wrap: wrap; gap: 4px 7px; }
+  #pagina-home .home-cartao-valor strong { font-size: .95rem; }
+  #pagina-home .home-cartao-apoio { font-size: .66rem; }
+  #pagina-home .home-ultimos { display: grid; gap: 8px; padding: 12px; border-radius: 16px; box-shadow: 0 3px 12px rgba(27,67,50,.06); }
+  #pagina-home .home-ultimos[hidden] { display: none !important; }
+  #pagina-home .home-ultimos-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #pagina-home .home-ultimos-topo h3 { margin: 0; font-size: .82rem; }
+  #pagina-home .home-ultimos-topo small { color: #6a756b; font-size: .65rem; }
+  #pagina-home .home-ultimo-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid #edf0eb; }
+  #pagina-home .home-ultimo-item > span { display: grid; min-width: 0; gap: 3px; }
+  #pagina-home .home-ultimo-item > span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+  #pagina-home .home-ultimo-item small { color: #6a756b; font-size: .65rem; }
+  #pagina-home .home-ultimo-item > strong { flex: 0 0 auto; font-size: .76rem; }
+
+  #pagina-dashboard { display: flex !important; flex-direction: column; gap: 12px !important; padding-bottom: 12px !important; }
+  #pagina-dashboard #cards-resumo { order: 1; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px; }
+  #pagina-dashboard .dashboard-caixas { order: 2; display: flex; flex-direction: column; gap: 10px; padding: 13px; border-radius: 16px; box-shadow: 0 3px 12px rgba(27,67,50,.07); }
+  #pagina-dashboard .dashboard-caixas > .dashboard-chart-heading { order: 0; margin: 0; }
+  #pagina-dashboard .dashboard-caixas > #caixas-resultado { order: 1; }
+  #pagina-dashboard .dashboard-caixas > #caixas-resumo { order: 2; display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #pagina-dashboard .caixa-resumo-gado,
+  #pagina-dashboard .caixa-resumo-recorrente { display: none !important; }
+  #pagina-dashboard .caixa-resumo-total,
+  #pagina-dashboard .caixa-resumo-sem { min-width: 0; padding: 9px; border: 1px solid #e4e9e1; border-radius: 12px; background: #f7f8f5; }
+  #pagina-dashboard .caixa-resumo-total span,
+  #pagina-dashboard .caixa-resumo-sem span { color: #667269; font-size: .68rem; }
+  #pagina-dashboard .caixa-resumo-total strong,
+  #pagina-dashboard .caixa-resumo-sem strong { display: block; margin-top: 4px; color: #304236; font-size: .92rem; }
+  #pagina-dashboard #caixas-resultado { display: grid; gap: 6px; }
+  #pagina-dashboard .caixa-resultado-nota { margin: 0; color: #68766b; font-size: .68rem; line-height: 1.35; }
+  #pagina-dashboard .caixa-resultado-grade { grid-template-columns: minmax(0,1fr) !important; gap: 9px; }
+  #pagina-dashboard .caixa-resultado-bloco { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 12px; border-color: #e1e7df; border-radius: 15px; background: #fff; box-shadow: 0 3px 10px rgba(27,67,50,.05); }
+  #pagina-dashboard .caixa-resultado-bloco > strong { grid-column: 1 / -1; color: #34483a; font-size: .88rem; }
+  #pagina-dashboard .caixa-resultado-bloco > span { display: grid; gap: 4px; min-width: 0; color: #68766b; font-size: .65rem; line-height: 1.15; }
+  #pagina-dashboard .caixa-resultado-bloco > span em { color: #36473a; font-size: .76rem; overflow-wrap: anywhere; }
+  #pagina-dashboard .caixa-resultado-bloco > span:nth-of-type(1) em,
+  #pagina-dashboard .caixa-resultado-bloco > span:nth-of-type(3) em { color: #24734b; }
+  #pagina-dashboard .caixa-resultado-bloco > span:nth-of-type(2) em { color: #a85b4b; }
+  #pagina-dashboard .caixa-resultado-bloco > span:nth-of-type(4) { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; padding-top: 8px; border-top: 1px solid #edf0eb; }
+  #pagina-dashboard .caixa-resultado-bloco > span:nth-of-type(4) em { color: #26392d; font-size: 1.2rem; font-weight: 800; }
+  #pagina-dashboard .caixa-resultado-total,
+  #pagina-dashboard .caixa-resultado-sem { display: none !important; }
+  #pagina-dashboard .dashboard-caixas > details.previsao-configuracao { order: 4; margin-top: 0; }
+  #pagina-dashboard .dashboard-caixas > details.previsao-configuracao:nth-of-type(2) { order: 3; }
+  #pagina-dashboard .dashboard-caixas > details > summary { min-height: 46px; padding: 11px 12px; border-radius: 12px; background: #f2f5f1; color: #2f4938; font-size: .8rem; font-weight: 700; }
+  #pagina-dashboard .grade-graficos { order: 3; grid-template-columns: minmax(0,1fr) !important; gap: 10px; }
+  #pagina-dashboard .grafico-card { min-height: 0; height: 280px; padding: 12px 10px; border-radius: 16px; box-shadow: 0 3px 12px rgba(27,67,50,.06); }
+  #pagina-dashboard .grafico-card canvas { width: 100% !important; max-width: 100% !important; margin: 0; }
+  #pagina-dashboard .dashboard-previsao { order: 4; padding: 12px; border-radius: 16px; box-shadow: 0 3px 12px rgba(27,67,50,.06); }
+  #pagina-dashboard .kpi-card { min-height: 0; padding: 11px; border-radius: 14px; }
+  #pagina-dashboard #card-pendentes { order: 5; }
+  .home-saldo-card, .home-caixa-card, .dashboard-caixas, .grafico-card, .dashboard-previsao, .home-ultimos { scroll-margin-bottom: 120px; }
+}

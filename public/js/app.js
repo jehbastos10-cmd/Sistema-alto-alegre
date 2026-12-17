@@ -284,12 +284,7 @@ function sincronizarNavegacaoMobile(pag) {
   if (menuAtivo) menu.setAttribute('aria-current', 'page');
   else menu.removeAttribute('aria-current');
   const paginaAtual = $('#mobile-nav-page');
-  const nomesCurtos = {
-    dashboard: 'Painel', planejamento: 'Planej.', gado: 'Gado', leite: 'Leite',
-    silagem: 'Silagem', equipamentos: 'Manut.', checklist: 'Checklist',
-    contas: 'Contas', resultados: 'Resultados'
-  };
-  paginaAtual.textContent = nomesCurtos[pag] || '';
+  paginaAtual.textContent = menuAtivo ? (TITULOS[pag] || pag) : '';
   paginaAtual.hidden = !menuAtivo;
   menu.setAttribute('aria-label', menuAtivo ? `Menu — página atual: ${TITULOS[pag]}` : 'Abrir menu');
 }
@@ -340,6 +335,13 @@ $$('#mobile-nav [data-pagina]').forEach(botao => botao.addEventListener('click',
 $('#btn-menu').addEventListener('click', () => { $('#sidebar').classList.add('aberto'); $('#veu-mobile').hidden = false; definirMenuMobileAberto(true); });
 $('#mobile-nav-menu').addEventListener('click', () => $('#btn-menu').click());
 $('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true; definirMenuMobileAberto(false); });
+document.addEventListener('pointerdown', event => {
+  if (!document.body.classList.contains('menu-mobile-aberto')) return;
+  if ($('#sidebar').contains(event.target) || $('#veu-mobile').contains(event.target)) return;
+  $('#sidebar').classList.remove('aberto');
+  $('#veu-mobile').hidden = true;
+  definirMenuMobileAberto(false);
+}, true);
 
 function carregarPagina(pag) {
   document.body.dataset.pagina = pag;
@@ -496,8 +498,37 @@ async function carregarHome() {
 
   $('#home-saldo-valor').textContent = BRL(r.receitas ?? 0);
   $('#home-saldo-pendente').textContent = BRL(aPagar);
-  $('#home-saldo-receitas').textContent = BRL(r.receitas ?? 0);
-  $('#home-saldo-despesas').textContent = BRL(r.despesas ?? 0);
+  $('#home-mes-entradas').textContent = BRL(r.receitas ?? 0);
+  $('#home-mes-despesas').textContent = BRL(r.despesas ?? 0);
+  $('#home-mes-lucro').textContent = BRL(r.saldo ?? ((Number(r.receitas) || 0) - (Number(r.despesas) || 0)));
+  // Parte 18 — saldos dos dois caixas na Home (com fallback silencioso).
+  api('/caixas/saldos').then(cx => {
+    if (requestId !== homeRequest) return;
+    $('#home-caixa-gado').textContent = BRL(cx.gado);
+    $('#home-caixa-recorrente').textContent = BRL(cx.recorrente);
+    $('#home-caixa-total').textContent = BRL(cx.total);
+    // Sem caixa definido: igual ao Dashboard, só aparece quando houver.
+    const semCaixaItem = $('#home-caixa-sem-item');
+    if (semCaixaItem) {
+      semCaixaItem.hidden = !(Number(cx.sem_caixa) || 0);
+      $('#home-caixa-sem').textContent = BRL(cx.sem_caixa || 0);
+        $('#home-sem-caixa-aviso').hidden = !(Number(cx.sem_caixa) || 0);
+        $('#home-sem-caixa-valor').textContent = BRL(cx.sem_caixa || 0);
+    }
+  }).catch(() => {});
+  // Parte 19 — resultado de cada caixa no período escolhido.
+  const qsCaixas = new URLSearchParams({ ano });
+  if (mes) qsCaixas.set('mes', mes);
+  api('/caixas/resultado?' + qsCaixas).then(rk => {
+    if (requestId !== homeRequest) return;
+    for (const [chave, dado] of [['hcg', rk.gado], ['hcr', rk.recorrente]]) {
+      $(`#${chave}-entradas`).textContent = BRL(dado.entradas);
+      $(`#${chave}-despesas`).textContent = BRL(dado.despesas);
+      $(`#${chave}-lucro`).textContent = BRL(dado.lucro);
+      $(`#${chave}-saldo`).textContent = BRL(dado.saldo_atual);
+      $(`#${chave}-lucro`).classList.toggle('negativo', Number(dado.lucro) < 0);
+    }
+  }).catch(() => {});
   const receitas = Math.max(0, Number(r.receitas) || 0);
   const despesas = Math.max(0, Number(r.despesas) || 0);
   const totalMovimentado = receitas + despesas;
@@ -516,8 +547,8 @@ async function carregarHome() {
     }),
     statCardHome({
       icone: 'leite', rotulo: 'Leite',
-      valor: Number(dash.leite?.litros || 0).toLocaleString('pt-BR'), unidade: 'L no mês',
-      detalhe: Number(dash.leite?.a_receber || 0) > 0 ? `${BRL(dash.leite.a_receber)} a receber` : 'Sem vendas a receber',
+      valor: BRL(dash.leite?.recebido || 0), unidade: `${Number(dash.leite?.litros || 0).toLocaleString('pt-BR')} L`,
+      detalhe: Number(dash.leite?.a_receber || 0) > 0 ? `${BRL(dash.leite.a_receber)} a receber` : 'Valor recebido no mês',
       pagina: 'leite', acao: false
     }),
     statCardHome({
@@ -532,6 +563,19 @@ async function carregarHome() {
     })
   ].join('');
   $('#home-cartoes').removeAttribute('aria-busy');
+  try {
+    const recentes = await api('/transacoes?porPagina=4');
+    if (requestId !== homeRequest) return;
+    const lista = recentes.transacoes || [];
+    $('#home-ultimos').hidden = !lista.length;
+    $('#home-ultimos-lista').innerHTML = lista.map(t => `
+      <div class="home-ultimo-item">
+        <span><strong>${esc(t.descricao || 'Lançamento')}</strong><small>${fmtData(t.data)} · ${esc(t.categoria_nome || 'Sem categoria')}</small></span>
+        <strong class="${t.tipo === 'receita' ? 'valor-rec' : 'valor-des'}">${t.tipo === 'receita' ? '+' : '−'} ${BRL(t.valor)}</strong>
+      </div>`).join('');
+  } catch {
+    $('#home-ultimos').hidden = true;
+  }
   $('#pagina-home').classList.remove('home-loading');
   $('#home-atualizado').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -708,6 +752,44 @@ async function carregarDashboard() {
 
   renderPrevisaoCaixa(previsao);
 
+  // Parte 18 — saldos por caixa na Dashboard + formulários de saldos iniciais e transferência.
+  try {
+    const cx = await api('/caixas/saldos');
+    if (requestId !== dashboardRequest) return;
+    $('#caixas-resumo').innerHTML = `
+      <div class="caixa-resumo-gado"><span>🐄 Caixa do Gado</span><strong>${BRL(cx.gado)}</strong></div>
+      <div class="caixa-resumo-recorrente"><span>🔁 Caixa Recorrente</span><strong>${BRL(cx.recorrente)}</strong></div>
+      <div class="caixa-resumo-total"><span>Total geral</span><strong>${BRL(cx.total)}</strong></div>
+      ${cx.sem_caixa ? `<div class="caixa-resumo-sem"><span>Sem caixa definido</span><strong>${BRL(cx.sem_caixa)}</strong></div>` : ''}`;
+    $('#caixas-iniciais-resumo').textContent = cx.data_base
+      ? `Saldos iniciais configurados em ${fmtData(cx.data_base)}`
+      : 'Configurar saldos iniciais dos caixas';
+    $('#caixa-gado-inicial').value = cx.saldo_inicial.gado ?? '';
+    $('#caixa-recorrente-inicial').value = cx.saldo_inicial.recorrente ?? '';
+    $('#caixas-data-base').value = cx.data_base || cx.hoje;
+  } catch {}
+  // Parte 19 — resultado de cada caixa no período escolhido.
+  try {
+    const rk = await api('/caixas/resultado?' + qs);
+    if (requestId !== dashboardRequest) return;
+    const linha = (titulo, d, classe = '') => `
+      <div class="caixa-resultado-bloco ${classe}">
+        <strong>${titulo}</strong>
+        <span>Entradas: <em class="pos">${BRL(d.entradas)}</em></span>
+        <span>Despesas: <em class="neg">${BRL(d.despesas)}</em></span>
+        <span>Lucro: <em>${BRL(d.lucro)}</em></span>
+        <span>Saldo atual: <em>${BRL(d.saldo_atual)}</em></span>
+      </div>`;
+    $('#caixas-resultado').innerHTML = `
+      <p class="caixa-resultado-nota">Entradas, despesas e lucro seguem o período escolhido; saldo atual é o saldo de hoje, e não muda com o mês.</p>
+      <div class="caixa-resultado-grade">
+        ${linha('🐄 Caixa do Gado', rk.gado, 'caixa-resultado-gado')}
+        ${linha('🔁 Caixa Recorrente', rk.recorrente, 'caixa-resultado-recorrente')}
+        ${linha('Σ Total geral', rk.total, 'caixa-resultado-total')}
+        ${rk.sem_caixa && (rk.sem_caixa.entradas || rk.sem_caixa.despesas || rk.sem_caixa.saldo_atual) ? linha('• Sem caixa definido', rk.sem_caixa, 'caixa-resultado-sem') : ''}
+      </div>`;
+  } catch {}
+
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
       <small>Pagar · venc. ${fmtData(t.vencimento)}</small></div>
@@ -783,6 +865,44 @@ $('#btn-saldo-inicial-limpar').addEventListener('click', async () => {
   try {
     await api('/saldo-inicial', { method: 'DELETE' });
     toast('A previsão voltou a usar os lançamentos históricos.');
+    await carregarDashboard();
+  } catch (err) { toast(err.message, true); }
+});
+
+// Parte 18 — saldos iniciais divididos por caixa.
+$('#form-caixas-iniciais')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/caixas/saldos-iniciais', {
+      method: 'PUT',
+      body: {
+        gado: Number($('#caixa-gado-inicial').value),
+        recorrente: Number($('#caixa-recorrente-inicial').value),
+        data_base: $('#caixas-data-base').value
+      }
+    });
+    toast('Saldos iniciais dos caixas salvos.');
+    await carregarDashboard();
+  } catch (err) { toast(err.message, true); }
+});
+
+// Parte 18 — transferência entre caixas.
+$('#form-transferir-caixa')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const origem = $('#transfer-origem').value, destino = $('#transfer-destino').value;
+  if (origem === destino) return toast('Escolha caixas diferentes para a transferência.', true);
+  try {
+    await api('/caixas/transferir', {
+      method: 'POST',
+      body: {
+        caixa_origem: origem,
+        caixa_destino: destino,
+        valor: Number($('#transfer-valor').value),
+        data: $('#transfer-data').value || dataHojeLocal()
+      }
+    });
+    toast('Transferência registrada. O total geral não muda.');
+    $('#transfer-valor').value = '';
     await carregarDashboard();
   } catch (err) { toast(err.message, true); }
 });
@@ -939,6 +1059,7 @@ function iniciarWizardTransacao(valores = {}, tipoFixo = false) {
     status: valores.status || 'pago',
     vencimento: valores.vencimento || '',
     forma_pagamento: valores.forma_pagamento || 'dinheiro',
+    caixa: valores.caixa !== undefined ? valores.caixa : null,
     projeto_id: valores.projeto_id || '',
     observacoes: valores.observacoes || '',
     tipoFixo,
@@ -966,6 +1087,15 @@ function passosTransacao() {
   passos.push({
     campo: 'forma_pagamento', titulo: 'Como foi pago ou será pago?', dica: 'Escolha a forma de pagamento.', tipo: 'select',
     opcoes: [['dinheiro', '💵 Dinheiro'], ['pix', '📲 PIX'], ['boleto', '🧾 Boleto'], ['cartão', '💳 Cartão'], ['transferência', '🏦 Transferência']]
+  });
+  passos.push({
+    campo: 'caixa', titulo: 'Qual caixa?',
+    dica: transWizard.tipo === 'receita' ? 'Em qual caixa o dinheiro entra.' : 'De qual caixa o dinheiro sai.',
+    tipo: 'select',
+    opcoes: [
+      ...(transWizard.tipo === 'despesa' ? [['', '— escolha de onde saiu —']] : []),
+      ['gado', '🐄 Caixa do Gado'], ['recorrente', '🔁 Caixa Recorrente']
+    ]
   });
   if (transWizard.tipo === 'despesa') passos.push({
     campo: 'projeto_id', titulo: 'Quer vincular a um projeto?', dica: 'Esta etapa é opcional.', tipo: 'select', opcional: true,
@@ -1010,7 +1140,7 @@ function renderizarPassoTransacao() {
       <strong>${esc(transWizard.descricao)}</strong>
       <b>${esc(BRL(valorBR(transWizard.valor)))}</b>
       ${ehLeite ? (precoLeite ? `<small>Leite: valor ${esc(BRL(valorBR(transWizard.valor)))} · preço usado ${esc(BRL(precoLeite.preco_litro))}/L · ${esc(BRL(valorBR(transWizard.valor)))} ÷ ${esc(BRL(precoLeite.preco_litro))} = ${Number(litrosLeite).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L calculados pelo valor${precoLeite.estimado ? ' · estimativa pelo primeiro preço cadastrado' : ''}</small>` : '<small>Cadastre um preço na tela Leite antes de salvar.</small>') : ''}
-      <small>${esc(nomeCategoria)} · ${transWizard.status === 'pago' ? 'Pago' : transWizard.status === 'pendente' ? 'Pendente' : 'Cancelado'}</small>
+      <small>${esc(nomeCategoria)} · ${transWizard.status === 'pago' ? 'Pago' : transWizard.status === 'pendente' ? 'Pendente' : 'Cancelado'}${transWizard.caixa ? ` · ${transWizard.caixa === 'gado' ? 'Caixa do Gado' : 'Caixa Recorrente'}` : ''}</small>
       ${transWizard.vencimento ? `<small>Vencimento: ${esc(fmtData(transWizard.vencimento))}</small>` : ''}
       ${nomeProjeto ? `<small>Projeto: ${esc(nomeProjeto)}</small>` : ''}
       ${transWizard.observacoes ? `<small>${esc(transWizard.observacoes)}</small>` : ''}
@@ -1106,6 +1236,21 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
       return toast('Valores negativos não são permitidos. Corrija o valor para continuar.', true);
     }
     transWizard[passo.campo] = valor;
+    // Sugestão automática de caixa pela categoria (parte 18): sempre pode trocar depois.
+    if (passo.campo === 'categoria_id' && transWizard.caixa == null) {
+      transWizard.passo++;
+      renderizarPassoTransacao();
+      api('/transacoes/sugestao-caixa?' + new URLSearchParams({ categoria_id: String(valor) }))
+        .then(s => {
+          if (s?.caixa && transWizard.caixa == null) {
+            transWizard.caixa = s.caixa;
+            // re-renderiza se o passo do caixa ainda estiver na tela, para pré-selecionar
+            const passosAtuais = passosTransacao();
+            if (passosAtuais[transWizard.passo]?.campo === 'caixa') renderizarPassoTransacao();
+          }
+        }).catch(() => {});
+      return;
+    }
     transWizard.passo++;
     renderizarPassoTransacao();
     return;
@@ -1116,6 +1261,7 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
     descricao: transWizard.descricao.trim(), valor: valorBR(transWizard.valor),
     data: transWizard.data, vencimento: transWizard.vencimento || null,
     status: transWizard.status, forma_pagamento: transWizard.forma_pagamento,
+    caixa: transWizard.caixa || null,
     observacoes: transWizard.observacoes.trim() || null
   };
   try {
@@ -1126,6 +1272,13 @@ $('#form-trans-wizard').addEventListener('submit', async event => {
     if (paginaAtiva() === 'leite') carregarLeite();
   } catch (err) { toast(err.message, true); }
 });
+// Em telas touch, o teclado virtual pode consumir o primeiro toque como blur.
+// Submeter explicitamente no clique mantém o mesmo fluxo e validações do formulário.
+$('#trans-wizard-continuar').addEventListener('click', event => {
+  if (event.detail === 0) return;
+  event.preventDefault();
+  $('#form-trans-wizard').requestSubmit(event.currentTarget);
+}, { capture: true });
 $('#trans-wizard-voltar').addEventListener('click', () => {
   if (transWizard?.passo > 0) {
     transWizard.passo--;
@@ -1138,6 +1291,7 @@ function limparFiltrosTransacoes(recarregar = true) {
   $('#filtro-tipo').value = '';
   $('#filtro-status').value = '';
   $('#filtro-cat-trans').value = '';
+  if ($('#filtro-caixa')) $('#filtro-caixa').value = '';
   paginaTrans = 1;
   if (recarregar) carregarTransacoes().catch(e => toast(e.message, true));
 }
@@ -1149,8 +1303,8 @@ $('#btn-filtros-trans')?.addEventListener('click', () => {
   botao.setAttribute('aria-expanded', String(!aberto));
   painel.classList.toggle('aberto', !aberto);
 });
-['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans'].forEach(id =>
-  $('#' + id).addEventListener('input', () => {
+['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans', 'filtro-caixa'].forEach(id =>
+  $('#' + id)?.addEventListener('input', () => {
     paginaTrans = 1;
     if (id === 'busca-trans') {
       clearTimeout(window._buscaTransTimer);
@@ -1248,7 +1402,8 @@ async function carregarTransacoes() {
   const requestId = ++transacoesRequest;
   filtrosTrans = {
     busca: $('#busca-trans').value, tipo: $('#filtro-tipo').value,
-    status: $('#filtro-status').value, categoria: $('#filtro-cat-trans').value
+    status: $('#filtro-status').value, categoria: $('#filtro-cat-trans').value,
+    caixa: $('#filtro-caixa')?.value || ''
   };
   const qs = new URLSearchParams({ pagina: paginaTrans, ...Object.fromEntries(Object.entries(filtrosTrans).filter(([, v]) => v)) });
   const { de, ate } = datasPeriodo(); qs.set('de', de); qs.set('ate', ate);
@@ -1256,13 +1411,14 @@ async function carregarTransacoes() {
   if (requestId !== transacoesRequest) return;
   window._transCache = Object.fromEntries(d.transacoes.map(t => [t.id, t]));
   $('#tabela-trans tbody').innerHTML = d.transacoes.map(linhaTrans).join('') ||
-    '<tr><td colspan="7" style="text-align:center;color:#6b7d6f">Nenhuma transação encontrada.</td></tr>';
+    '<tr><td colspan="8" style="text-align:center;color:#6b7d6f">Nenhuma transação encontrada.</td></tr>';
   $('#transacoes-cards').innerHTML = d.transacoes.length
     ? d.transacoes.map(cartaoTrans).join('')
     : '<p class="transacoes-vazio">Nenhuma transação encontrada.</p>';
   renderPaginacao(d.total, d.pagina, d.porPagina);
 }
 
+const rotuloCaixa = c => c === 'gado' ? '🐄 Gado' : c === 'recorrente' ? '🔁 Recorrente' : '—';
 function linhaTrans(t) {
   const rec = t.tipo === 'receita';
   return `<tr>
@@ -1270,6 +1426,7 @@ function linhaTrans(t) {
     <td><strong>${esc(t.descricao)}</strong>${t.projeto_titulo ? `<br><small class="transacao-projeto">Projeto: ${esc(t.projeto_titulo)}</small>` : ''}${t.observacoes ? `<br><small style="color:#6b7d6f">${esc(t.observacoes)}</small>` : ''}</td>
     <td><span class="pill-cat" style="background:${corSegura(t.categoria_cor)}">${esc(t.categoria_nome || '—')}</span></td>
     <td>${esc(t.forma_pagamento)}</td>
+    <td>${rotuloCaixa(t.caixa)}</td>
     <td><span class="tag ${t.status}">${t.status}</span></td>
     <td class="valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</td>
     <td><div class="acoes-linha">
@@ -1298,6 +1455,7 @@ function cartaoTrans(t) {
     </div>
     <dl class="transacao-card-detalhes">
       <div><dt>Forma de pagamento</dt><dd>${esc(t.forma_pagamento || '—')}</dd></div>
+      <div><dt>Caixa</dt><dd>${rotuloCaixa(t.caixa) === '—' ? '—' : t.caixa === 'gado' ? 'Caixa do Gado' : 'Caixa Recorrente'}</dd></div>
       ${t.vencimento ? `<div><dt>Vencimento</dt><dd>${fmtData(t.vencimento)}</dd></div>` : ''}
     </dl>
     ${t.observacoes ? `<details class="transacao-card-observacoes"><summary>Observações</summary><p>${esc(t.observacoes)}</p></details>` : ''}
@@ -1398,6 +1556,7 @@ function abrirModal(id, opcoes = {}) {
   $('#edit-trans-data').value = String(t.data).slice(0, 10);
   $('#edit-trans-status').value = t.status;
   $('#edit-trans-forma').value = t.forma_pagamento || 'dinheiro';
+  $('#edit-trans-caixa').value = t.caixa || '';
   $('#modal-editar-transacao').showModal();
   atualizarPreviewEdicaoLeite();
 }
@@ -1426,6 +1585,7 @@ $('#form-editar-transacao').addEventListener('submit', async e => {
         vencimento: atual?.vencimento ? String(atual.vencimento).slice(0,10) : null,
         status: $('#edit-trans-status').value,
         forma_pagamento: $('#edit-trans-forma').value,
+        caixa: $('#edit-trans-caixa').value || null,
         projeto_id: atual?.projeto_id || null,
         observacoes: atual?.observacoes || null
       }
@@ -1945,6 +2105,7 @@ $('#form-gado').addEventListener('submit', async e => {
       peso_medio_arrobas: $('#gado-peso').value ? valorBR($('#gado-peso').value) : null, valor: valorBR($('#gado-valor').value),
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
+      caixa: $('#gado-caixa')?.value || null,
       local_id: $('#gado-local').value || null
     } });
     chaveOperacaoGado = null;
@@ -2061,7 +2222,7 @@ $('#form-venda-animal')?.addEventListener('submit',async e=>{
       comprador:$('#venda-animal-comprador').value,forma_pagamento:$('#venda-animal-forma').value,
       gerar_receita:$('#venda-animal-gerar-receita').checked
     }});
-    $('#modal-venda-animal').close();toast('Venda registrada.');await carregarGado();
+    $('#modal-venda-animal').close();toast($('#venda-animal-forma').value==='crediário'?'Venda registrada. Crediário: entra no caixa quando receber.':'Venda registrada. Dinheiro entra no Caixa do Gado.');await carregarGado();
   }catch(err){toast(err.message,true);}
 });
 window.historicoAnimal=async id=>{
@@ -2980,6 +3141,7 @@ $('#form-conta').addEventListener('submit', async e => {
       titulo: $('#cp-titulo').value, valor_total: valorBR($('#cp-valor').value),
       parcelas: valorBR($('#cp-parcelas').value), primeiro_vencimento: $('#cp-venc').value,
       local: $('#cp-local').value.trim() || null, forma: $('#cp-forma').value,
+      caixa: $('#cp-caixa')?.value || null,
       observacoes: $('#cp-obs').value || null
     } });
     $('#modal-conta').close();
@@ -3040,6 +3202,7 @@ window.pagarParcela = async (id, el) => {
   $('#pay-parcela-data').value = dataHojeLocal();
   $('#pay-parcela-forma').value = el?.closest('.parcela-linha')?.querySelector('.parcela-forma')?.value || parcela.forma || 'dinheiro';
   $('#pay-parcela-motivo').value = '';
+  $('#pay-parcela-caixa').value = '';
   $('#pay-parcela-preview').hidden = true;
   $('#btn-confirmar-pagar-parcela').textContent = 'Prever pagamento';
   $('#btn-confirmar-pagar-parcela').disabled = false;
@@ -3101,7 +3264,7 @@ $('#form-editar-parcela').addEventListener('submit', async e => {
 });
 
 $('#btn-cancelar-pagar-parcela').addEventListener('click', () => $('#modal-pagar-parcela').close());
-['pay-parcela-valor','pay-parcela-data','pay-parcela-forma','pay-parcela-motivo'].forEach(id => {
+['pay-parcela-valor','pay-parcela-data','pay-parcela-forma','pay-parcela-caixa','pay-parcela-motivo'].forEach(id => {
   $('#' + id).addEventListener('input', () => {
     const form = $('#form-pagar-parcela');
     form.dataset.confirmado = 'false';
@@ -3116,6 +3279,7 @@ $('#form-pagar-parcela').addEventListener('submit', async e => {
   const id = $('#pay-parcela-id').value;
   const valor = valorBR($('#pay-parcela-valor').value);
   if (!Number.isFinite(valor) || valor <= 0) return toast('Informe um valor maior que zero.', true);
+  if (!$('#pay-parcela-caixa').value) return toast('Escolha de qual caixa saiu o pagamento.', true);
   if (form.dataset.confirmado !== 'true') {
     try {
       const preview = await api('/contas-pagar/parcela/' + id + '/previsao-pagamento', {
@@ -3148,6 +3312,7 @@ $('#form-pagar-parcela').addEventListener('submit', async e => {
         valor,
         paga_em:$('#pay-parcela-data').value,
         forma:$('#pay-parcela-forma').value,
+        caixa:$('#pay-parcela-caixa').value,
         motivo:$('#pay-parcela-motivo').value,
         confirmar_excesso:true
       }
