@@ -52,6 +52,18 @@ CREATE INDEX IF NOT EXISTS idx_trans_data ON transacoes(data);
 CREATE INDEX IF NOT EXISTS idx_trans_status ON transacoes(status);
 CREATE INDEX IF NOT EXISTS idx_trans_usuario_data ON transacoes(usuario_id, data);
 
+CREATE TABLE IF NOT EXISTS historico_transacoes (
+  id BIGSERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  transacao_id INTEGER NOT NULL,
+  acao VARCHAR(12) NOT NULL CHECK (acao IN ('criada','alterada','excluida','baixada')),
+  antes JSONB,
+  depois JSONB,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_historico_transacoes_usuario_item
+  ON historico_transacoes(usuario_id, transacao_id, criado_em DESC);
+
 CREATE TABLE IF NOT EXISTS orcamentos (
   id SERIAL PRIMARY KEY,
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,

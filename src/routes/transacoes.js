@@ -16,6 +16,17 @@ router.use(autenticar);
 function validar(b) {
   return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.projeto_id != null && b.projeto_id !== '' && !v.integer(b.projeto_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) || (b.caixa !== undefined && b.caixa !== null && b.caixa !== '' && !v.caixaValido(b.caixa)) ? ['Dados da transação inválidos.'] : [];
 }
+const camposHistorico = ['id','tipo','categoria_id','descricao','valor','data','vencimento','status','forma_pagamento','caixa','observacoes','projeto_id'];
+function snapshotTransacao(t) {
+  return Object.fromEntries(camposHistorico.map(k => [k, t[k] ?? null]));
+}
+async function registrarHistorico(client, uid, id, acao, antes, depois) {
+  await client.query(
+    `INSERT INTO historico_transacoes (usuario_id,transacao_id,acao,antes,depois)
+     VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)`,
+    [uid, id, acao, antes ? JSON.stringify(snapshotTransacao(antes)) : null,
+      depois ? JSON.stringify(snapshotTransacao(depois)) : null]);
+}
 // Parte 18 — sugestão automática de caixa pela categoria (podendo trocar antes de salvar).
 // Gado / Gado de corte / Venda de Gado e rendimento do dinheiro do gado → Caixa do Gado;
 // Leite, aluguéis, Café/Milho/Soja e outras receitas mensais → Caixa Recorrente.
@@ -51,13 +62,34 @@ router.get('/:id', async (req,res,next) => {
     return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Transação não encontrada.' });
   } catch(e) { next(e); }
 });
+router.get('/:id/historico', async (req,res,next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT h.id, h.transacao_id, h.usuario_id, u.nome AS autor, h.acao, h.antes, h.depois, h.criado_em
+       FROM historico_transacoes h JOIN usuarios u ON u.id=h.usuario_id
+       WHERE h.usuario_id=$1 AND h.transacao_id=$2
+       ORDER BY h.criado_em DESC, h.id DESC LIMIT 100`, [req.usuario.id, req.params.id]);
+    res.json({ historico: rows });
+  } catch (e) { next(e); }
+});
 router.patch('/:id/pagar', async (req,res,next) => {
   try {
     const pagaEm = req.body?.paga_em === undefined ? hojeSaoPaulo() : req.body.paga_em;
     const caixa = req.body?.caixa === undefined ? undefined : req.body.caixa;
     if (!v.date(pagaEm)) return res.status(400).json({ erro: 'Data efetiva do pagamento inválida.' });
     if (caixa !== undefined && caixa !== null && caixa !== '' && !v.caixaValido(caixa)) return res.status(400).json({ erro: 'Caixa inválido.' });
-    const { rows } = await pool.query("UPDATE transacoes SET status='pago', data=$3, caixa=coalesce($4,caixa), atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id,pagaEm,caixa || null]);
+    const { rows } = await pool.query(
+      `WITH antiga AS MATERIALIZED (
+         SELECT t.* FROM transacoes t WHERE t.id=$1 AND t.usuario_id=$2 AND t.status='pendente' FOR UPDATE
+       ), atualizada AS (
+         UPDATE transacoes SET status='pago', data=$3, caixa=coalesce($4,caixa), atualizado_em=now()
+         WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *
+       ), log AS (
+         INSERT INTO historico_transacoes (usuario_id,transacao_id,acao,antes,depois)
+         SELECT $2, atualizada.id, 'baixada', to_jsonb(antiga), to_jsonb(atualizada)
+         FROM antiga CROSS JOIN atualizada RETURNING id
+       ) SELECT atualizada.* FROM atualizada CROSS JOIN log`,
+      [req.params.id,req.usuario.id,pagaEm,caixa || null]);
     return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Conta pendente não encontrada.' });
   } catch(e) { next(e); }
 });
@@ -118,6 +150,7 @@ router.post('/', async (req, res) => {
     );
     const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
     if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
+    await registrarHistorico(client, req.usuario.id, rows[0].id, 'criada', null, rows[0]);
     await client.query('COMMIT');
     res.status(201).json(rows[0]);
   } catch (e) {
@@ -141,7 +174,7 @@ router.put('/:id', async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows: [atual] } = await client.query(
-      'SELECT projeto_id FROM transacoes WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
+      'SELECT * FROM transacoes WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
     if (!atual) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Transação não encontrada.' }); }
     const projetoId = b.projeto_id === undefined
       ? (b.tipo === 'despesa' ? atual.projeto_id : null)
@@ -159,6 +192,7 @@ router.put('/:id', async (req, res) => {
     );
     const sync = await sincronizarLeite(client, rows[0], req.usuario.id);
     if (sync?.erro) { await client.query('ROLLBACK'); return res.status(400).json({ erro: sync.erro }); }
+    await registrarHistorico(client, req.usuario.id, rows[0].id, 'alterada', atual, rows[0]);
     await client.query('COMMIT');
     res.json(rows[0]);
   } catch (e) {
@@ -181,6 +215,8 @@ router.delete('/:id', async (req, res) => {
        JOIN transacoes t ON t.id = CASE WHEN x.transacao_saida_id=$1 THEN x.transacao_entrada_id ELSE x.transacao_saida_id END
        WHERE x.usuario_id=$2 AND ($1 = ANY(ARRAY[x.transacao_saida_id, x.transacao_entrada_id]))`,
       [alvo.id, req.usuario.id]);
+    await registrarHistorico(client, req.usuario.id, alvo.id, 'excluida', alvo, null);
+    if (par) await registrarHistorico(client, req.usuario.id, par.id, 'excluida', par, null);
     await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [alvo.id, req.usuario.id]);
     if (par) await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [par.id, req.usuario.id]);
     await client.query('COMMIT');

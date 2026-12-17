@@ -509,6 +509,8 @@ async function carregarHome() {
   const locais = (gado.por_local || []).filter(l => l.cabecas > 0).length;
   const siloKg = Number(silagem.resumo?.estoque_kg ?? (silagem.saldo ?? silagem.total ?? 0) * 1000);
   const tarefasAbertas = (tarefas.itens || tarefas || []).filter(i => !i.feito).length;
+  const variacao = r.variacaoReceitas == null ? 'Sem comparação de receitas' : `${Number(r.variacaoReceitas) >= 0 ? '+' : ''}${Number(r.variacaoReceitas).toLocaleString('pt-BR',{maximumFractionDigits:1})}% em receitas vs. período anterior`;
+  $('#home-operacional-resumo').textContent = `${variacao} · ${BRL(aPagar)} a pagar · ${tarefasAbertas} ${tarefasAbertas === 1 ? 'tarefa aberta' : 'tarefas abertas'}`;
 
   $('#home-saldo-valor').textContent = BRL(r.receitas ?? 0);
   $('#home-saldo-pendente').textContent = BRL(aPagar);
@@ -649,6 +651,19 @@ async function carregarHome() {
   }
 }
 $('#btn-home-trans')?.addEventListener('click', () => { abrirModal(null); });
+document.querySelector('.home-atalhos-campo')?.addEventListener('click', event => {
+  const atalho = event.target.closest('[data-atalho-campo]')?.dataset.atalhoCampo;
+  if (!atalho) return;
+  if (atalho === 'leite') {
+    const categoriaLeite = categorias.find(c => c.tipo === 'receita' && c.nome.trim().toLowerCase() === 'leite');
+    iniciarWizardTransacao({ tipo: 'receita', descricao: 'Leite', categoria_id: categoriaLeite?.id || '', forma_pagamento: 'dinheiro' }, true);
+  } else if (atalho === 'despesa') {
+    iniciarWizardTransacao({ tipo: 'despesa', forma_pagamento: 'dinheiro' }, true);
+  } else {
+    navegarDaHome('checklist');
+    setTimeout(() => $('#check-titulo')?.focus(), 100);
+  }
+});
 function navegarDaHome(pagina) {
   $(`.sidebar nav a[data-pagina="${pagina}"]`)?.click();
 }
@@ -1469,6 +1484,7 @@ function linhaTrans(t) {
     <td><span class="tag ${t.status}">${t.status}</span></td>
     <td class="valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</td>
     <td><div class="acoes-linha">
+      <button title="Ver histórico" data-acao="historicoTransacao" data-id="${t.id}">◷</button>
       <button title="Editar" data-acao="abrirModal" data-id="${t.id}">✏️</button>
       <button title="Duplicar (para lançamentos recorrentes)" data-acao="duplicarTrans" data-id="${t.id}">📋</button>
       <button title="Excluir" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
@@ -1499,12 +1515,30 @@ function cartaoTrans(t) {
     </dl>
     ${t.observacoes ? `<details class="transacao-card-observacoes"><summary>Observações</summary><p>${esc(t.observacoes)}</p></details>` : ''}
     <div class="transacao-card-acoes">
+      <button type="button" title="Ver histórico" aria-label="Ver histórico de ${esc(t.descricao)}" data-acao="historicoTransacao" data-id="${t.id}"><span aria-hidden="true">◷</span><span>Histórico</span></button>
       <button type="button" title="Editar" aria-label="Editar ${esc(t.descricao)}" data-acao="abrirModal" data-id="${t.id}"><span aria-hidden="true">✏️</span><span>Editar</span></button>
       <button type="button" title="Duplicar (para lançamentos recorrentes)" aria-label="Duplicar ${esc(t.descricao)}" data-acao="duplicarTrans" data-id="${t.id}"><span aria-hidden="true">📋</span><span>Duplicar</span></button>
       <button type="button" title="Excluir" aria-label="Excluir ${esc(t.descricao)}" data-acao="excluirTrans" data-id="${t.id}"><span aria-hidden="true">🗑️</span><span>Excluir</span></button>
     </div>
   </article>`;
 }
+window.historicoTransacao = async id => {
+  try {
+    const { historico = [] } = await api(`/transacoes/${id}/historico`);
+    let dialog = document.getElementById('modal-historico-transacao');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'modal-historico-transacao';
+      dialog.className = 'modal-padrao';
+      document.body.append(dialog);
+    }
+    const labels = { criada: 'Lançamento criado', alterada: 'Lançamento alterado', excluida: 'Lançamento excluído', baixada: 'Conta baixada' };
+    const data = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '';
+    const resumo = item => item ? `${item.descricao || 'Lançamento'} · ${BRL(item.valor || 0)} · ${fmtData(item.data)}` : '';
+    dialog.innerHTML = `<form method="dialog"><h3>Histórico do lançamento</h3>${historico.length ? `<ol class="historico-transacao-lista">${historico.map(item => `<li><strong>${esc(labels[item.acao] || item.acao)}</strong><time>${esc(data(item.criado_em))} · ${esc(item.autor || 'Usuário')}</time>${item.antes ? `<p>Antes: ${esc(resumo(item.antes))}</p>` : ''}${item.depois ? `<p>Depois: ${esc(resumo(item.depois))}</p>` : ''}</li>`).join('')}</ol>` : '<p>Nenhuma alteração registrada desde a ativação do histórico.</p>'}<div class="modal-acoes"><button class="btn btn-primario">Fechar</button></div></form>`;
+    dialog.showModal();
+  } catch (error) { toast(error.message || 'Não foi possível carregar o histórico.', true); }
+};
 
 function renderPaginacao(total, pag, por) {
   const pags = Math.max(1, Math.ceil(total / por));
@@ -3545,6 +3579,7 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button[data-acao]');
   if (!button) return;
   const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
+    historicoTransacao: window.historicoTransacao,
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
     realizarProj: window.realizarProj, excluirProj: window.excluirProj,
     excluirProjeto: window.excluirProjeto, excluirEtapaProjeto: window.excluirEtapaProjeto,

@@ -1,4 +1,4 @@
-export default async function run(page) {
+ÇA export default async function run(page) {
   const r = {};
   await page.locator('input:visible').first().fill('admin');
   await page.locator('input[type=password]:visible').first().fill('aWeqpIz6LHaaJCoy_qnzQuzZ');

@@ -69,8 +69,30 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal(transaction.valor,1000.1); assert.equal(transaction.data,'2026-11-04');
     const updated=await call('/api/transacoes/'+transaction.id,'PUT',movement({ descricao: 'Venda editada' })); assert.equal(updated.status,200);
     assert.equal((await call('/api/transacoes/'+transaction.id)).data.descricao,'Venda editada');
+    const historico=(await call('/api/transacoes/'+transaction.id+'/historico')).data.historico;
+    assert.deepEqual(historico.map(x=>x.acao),['alterada','criada']);
+    assert.equal(historico[0].antes.descricao,'Venda de leite');
+    assert.equal(historico[0].depois.descricao,'Venda editada');
     const tmp=await call('/api/transacoes','POST',movement()); assert.equal((await call('/api/transacoes/'+tmp.data.id,'DELETE')).status,200);
     assert.equal((await call('/api/transacoes/'+tmp.data.id)).status,404);
+    const historicoExclusao=(await call('/api/transacoes/'+tmp.data.id+'/historico')).data.historico;
+    assert.deepEqual(historicoExclusao.map(x=>x.acao),['excluida','criada']);
+  });
+  await t.test('transferência altera apenas saldos e não receita, despesa ou lucro', async () => {
+    const g=(await call('/api/transacoes','POST',movement({descricao:'Base caixa gado',valor:100,caixa:'gado'}))).data;
+    const r=(await call('/api/transacoes','POST',movement({descricao:'Base caixa recorrente',valor:60,caixa:'recorrente'}))).data;
+    const antes=(await call('/api/caixas/resultado?ano=2026&mes=11')).data;
+    const resumoAntes=(await call('/api/dashboard?ano=2026&mes=11')).data.resumo;
+    const mov=await call('/api/caixas/transferir','POST',{caixa_origem:'gado',caixa_destino:'recorrente',valor:10,data:'2026-11-22'});
+    assert.equal(mov.status,201);
+    const depois=(await call('/api/caixas/resultado?ano=2026&mes=11')).data;
+    const resumoDepois=(await call('/api/dashboard?ano=2026&mes=11')).data.resumo;
+    assert.equal(depois.gado.saldo_atual,antes.gado.saldo_atual-10);
+    assert.equal(depois.recorrente.saldo_atual,antes.recorrente.saldo_atual+10);
+    for (const caixa of ['gado','recorrente']) for (const campo of ['entradas','despesas','lucro']) assert.equal(depois[caixa][campo],antes[caixa][campo]);
+    for (const campo of ['receitas','despesas','saldo']) assert.equal(resumoDepois[campo],resumoAntes[campo]);
+    await call('/api/transacoes/'+mov.data.origem.id,'DELETE');
+    await call('/api/transacoes/'+g.id,'DELETE'); await call('/api/transacoes/'+r.id,'DELETE');
   });
   await t.test('cálculos de caixa, pendências, categorias, filtros e série mensal', async () => {
     await call('/api/transacoes','POST',movement({ tipo:'despesa',categoria_id:desCat,valor:'200.05' }));
@@ -120,6 +142,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH',{paga_em:'2026-11-15'})).status,200);
     assert.equal((await call('/api/transacoes/'+pending.id)).data.data,'2026-11-15');
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH')).status,404);
+    assert.deepEqual((await call('/api/transacoes/'+pending.id+'/historico')).data.historico.map(x=>x.acao),['baixada','criada']);
     const results=await call('/api/resultados?ano=2026'); assert.equal(results.status,200); assert.equal(results.data.anual['2025'].receitas,777); assert.equal(results.data.anual['2026'].despesas,250.15);
   });
   await t.test('contas a pagar vinculam parcela e transação pela data efetiva', async () => {

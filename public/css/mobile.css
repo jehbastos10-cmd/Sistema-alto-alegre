@@ -314,8 +314,10 @@
 
 /* Consolidação mobile 390px: cabeçalho, grades, filtros e gráficos compactos. */
 .home-mobile-intro { display: contents; }
+.home-atalhos-campo { display: none; }
 .filtros-transacoes { display: contents; }
 @media (max-width: 600px) {
+  #home-operacional-resumo { display: block; margin-top: 8px; color: #56675b; font-size: .72rem; font-weight: 600; line-height: 1.35; }
   body[data-pagina="home"] .topo .home-boas-vindas-desktop { display: none !important; }
   body[data-pagina="home"] .home-mobile-intro .home-boas-vindas { display: grid !important; }
   .filtros-transacoes { display: contents; }
@@ -1117,7 +1119,9 @@
   /* Cabeçalho compacto, com espaço para o seletor de período abrir sem ser cortado. */
   .principal > .topo, .topo {
     position: sticky !important; top: 0 !important; z-index: 40; isolation: isolate;
-    display: grid !important; grid-template-columns: 40px minmax(0,1fr) max-content 36px !important;
+    display: grid !important; grid-template-columns: 44px minmax(0,1fr) minmax(116px,144px) !important;
+    grid-template-rows: minmax(52px,auto) !important;
+    grid-template-areas: "menu titulo periodo" !important;
     align-items: center; gap: 6px 8px; width: calc(100% + 24px); max-width: none;
     min-height: 52px; margin: -10px -12px 0 !important; padding: 7px 12px 9px !important;
     overflow: visible !important; border-radius: 0 0 14px 14px;
@@ -1127,11 +1131,11 @@
   .topo .home-periodo { grid-area: periodo; justify-self: end; min-width: 0; height: 42px; }
   .topo .home-periodo button { min-width: 42px; min-height: 44px; }
   .topo #home-periodo-abrir { min-width: 116px; min-height: 44px; padding-inline: 8px !important; font-size: .76rem; white-space: nowrap; }
-  .topo .home-avatar { grid-area: avatar; width: 36px; height: 36px; }
+  .topo .home-avatar, .topo .home-boas-vindas-desktop { display: none !important; }
   body[data-pagina="home"] .topo {
-    height: auto !important; min-height: 96px !important; max-height: none !important;
-    grid-template-rows: 42px 42px !important;
-    grid-template-areas: "menu titulo titulo avatar" "saudacao saudacao periodo periodo" !important;
+    height: auto !important; min-height: 58px !important; max-height: none !important;
+    grid-template-rows: minmax(52px,auto) !important;
+    grid-template-areas: "menu titulo periodo" !important;
   }
   body[data-pagina="home"] .home-boas-vindas { grid-area: saudacao; min-width: 0; padding: 0 2px !important; }
   body[data-pagina="home"] .home-boas-vindas strong { font-size: .86rem; }
@@ -1337,4 +1341,13 @@
     max-width: calc(100% - 16px) !important;
     margin: 0 auto !important;
   }
+}
+
+@media (max-width: 600px) {
+  .home-atalhos-campo { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin: 8px 0 12px; }
+  .home-atalhos-campo button { min-width: 0; min-height: 42px; padding: 7px 5px; border: 1px solid #dfe7dc; border-radius: 12px; background: #fff; color: #234b36; font: inherit; font-size: .72rem; font-weight: 700; line-height: 1.15; }
+  .historico-transacao-lista { padding-left: 22px; }
+  .historico-transacao-lista li { padding: 10px 0; border-bottom: 1px solid #e8ede7; }
+  .historico-transacao-lista time { display: block; color: #657267; font-size: .82rem; }
+  .historico-transacao-lista p { margin: 5px 0 0; overflow-wrap: anywhere; }
 }

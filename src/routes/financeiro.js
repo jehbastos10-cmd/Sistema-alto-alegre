@@ -477,6 +477,10 @@ router.post('/caixas/transferir', async (req, res, next) => {
     await client.query(
       'INSERT INTO transferencias_caixas (usuario_id,transacao_saida_id,transacao_entrada_id) VALUES ($1,$2,$3)',
       [uid, origem.id, destino.id]);
+    await client.query(
+      `INSERT INTO historico_transacoes (usuario_id,transacao_id,acao,antes,depois)
+       VALUES ($1,$2,'criada',NULL,$3::jsonb),($1,$4,'criada',NULL,$5::jsonb)`,
+      [uid, origem.id, JSON.stringify(origem), destino.id, JSON.stringify(destino)]);
     await client.query('COMMIT');
     res.status(201).json({ ok: true, origem, destino });
   } catch (e) {
